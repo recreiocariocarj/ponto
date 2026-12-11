@@ -231,11 +231,11 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <section class="modulo" id="mod-login">
     <div class="login cartao">
       <h2>Acesso restrito</h2>
-      <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema e lançar os horários da folha de ponto. O primeiro acesso criado vira o gerente do sistema.</p>
+      <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema e lançar os horários da folha de ponto. Quem ainda não tem acesso pode solicitar: o gerente recebe o pedido na aba Equipe e autoriza. O primeiro acesso criado vira o gerente do sistema.</p>
       <form id="formLogin" class="grade">
         <label class="campo">E-mail<input type="email" id="loginEmail" required autocomplete="username"></label>
         <label class="campo">Senha<input type="password" id="loginSenha" required minlength="6" autocomplete="current-password"></label>
-        <div class="linha-form"><button class="btn prim" type="submit">Entrar</button><button class="btn sec" type="button" id="btnCriarAcesso">Criar acesso do gerente</button></div>
+        <div class="linha-form"><button class="btn prim" type="submit">Entrar</button><button class="btn sec" type="button" id="btnCriarAcesso">Solicitar acesso</button></div>
         <div class="msg-erro" id="loginErro" style="text-align:left"></div>
       </form>
     </div>
@@ -308,6 +308,11 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
       </div>
       <p class="legal" style="margin-top:10px">Jornada: 7h20 por dia = escala 6x1 com 44h semanais; 8h = 5x2 com sábado livre. Na escala 12x36 a jornada fica em 12h e o dia informado é um dia de trabalho; os dias de folga alternam a partir dele.</p>
     </form>
+    <div id="cardAcessos" hidden style="margin:0 0 18px">
+      <h3 style="margin:0 0 6px">Pedidos de acesso</h3>
+      <p class="legal" style="margin:0 0 8px">Quem solicitou acesso só entra no sistema depois que você autorizar.</p>
+      <div class="tabela-wrap"><table id="acessosLista"></table></div>
+    </div>
     <div class="tabela-wrap"><table id="equipeTabela"></table></div>
     <div style="margin-top:14px"><button class="btn perigo peq" id="btnRemoverExemplos">Remover funcionários de exemplo</button></div>
   </section>
@@ -618,8 +623,11 @@ async function criarBancoNuvem(url, chave) {
     async entrar(email, senha) { ok(await sb.auth.signInWithPassword({ email, password: senha })); },
     async criarAcesso(email, senha) {
       const r = ok(await sb.auth.signUp({ email, password: senha }));
-      if (!r.session) throw new Error('Acesso criado. Confirme pelo link que chegou no e-mail e depois entre.');
+      if (!r.session) throw new Error('Pedido enviado. Confirme pelo link que chegou no e-mail; depois o gerente precisa autorizar.');
     },
+    async acessosPendentes() { return ok(await sb.rpc('acessos_pendentes')); },
+    async autorizarAcesso(id) { ok(await sb.rpc('autorizar_acesso', { p_user: id })); },
+    async recusarAcesso(id) { ok(await sb.rpc('recusar_acesso', { p_user: id })); },
     async equipeTerminal() { return ok(await sb.rpc('equipe_terminal')); },
     async baterPonto(id, pin) { const r = ok(await sb.rpc('bater_ponto', { p_funcionario: id, p_pin: pin })); return r[0]; },
     async funcionarios() { return ok(await sb.from('funcionarios').select('id,nome,funcao,jornada_min,escala,escala_inicio,ativo,exemplo').order('nome')); },
@@ -852,6 +860,20 @@ function renderEquipe() {
       <td style="white-space:nowrap"><button class="btn sec peq" data-edit="${f.id}">Editar</button> <button class="btn sec peq" data-ativo="${f.id}">${f.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`;
     }).join('') : '<tr><td colspan="7" class="vazio">Nenhum funcionário ainda: cadastre o primeiro acima.</td></tr>') + '</tbody>';
   $('#btnRemoverExemplos').hidden = !S.funcs.some((f) => f.exemplo);
+  renderAcessos();
+}
+async function renderAcessos() {
+  const card = $('#cardAcessos'), tb = $('#acessosLista');
+  if (db.modo !== 'nuvem' || !gestor) { card.hidden = true; return; }
+  card.hidden = false;
+  let lista;
+  try { lista = await db.acessosPendentes(); } catch (er) {
+    tb.innerHTML = '<tbody><tr><td class="vazio">Não foi possível carregar os pedidos. Falta rodar o script de acessos no banco.</td></tr></tbody>'; return;
+  }
+  tb.innerHTML = '<thead><tr><th>E-mail</th><th>Solicitado em</th><th></th></tr></thead><tbody>' +
+    (lista.length ? lista.map((p) => `<tr><td><b>${esc(p.email || '')}</b></td><td>${new Date(p.solicitado_em).toLocaleString('pt-BR')}</td>
+    <td style="white-space:nowrap"><button class="btn prim peq" data-aut="${esc(p.user_id)}">Autorizar</button> <button class="btn perigo peq" data-rec="${esc(p.user_id)}">Recusar</button></td></tr>`).join('')
+      : '<tr><td colspan="3" class="vazio">Nenhum pedido aguardando.</td></tr>') + '</tbody>';
 }
 function limparFormFunc() {
   $('#formFunc').reset(); $('#funcId').value = ''; $('#funcJornada').value = '07:20'; $('#funcInicioWrap').hidden = true;
@@ -971,6 +993,16 @@ function ligarEventos() {
     try { const n = await db.removerExemplos(); await carregarTudo(); renderEquipe(); toast(`${n} exemplo${n === 1 ? '' : 's'} removido${n === 1 ? '' : 's'}`); } catch (er) { toast(er.message, true); }
   });
 
+  $('#acessosLista').addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-aut]'), r = e.target.closest('[data-rec]');
+    if (!a && !r) return;
+    try {
+      if (a) { await db.autorizarAcesso(a.dataset.aut); toast('Acesso autorizado'); }
+      else { if (!confirm('Recusar este pedido? A conta será apagada.')) return; await db.recusarAcesso(r.dataset.rec); toast('Pedido recusado'); }
+      renderAcessos();
+    } catch (er) { toast(er.message, true); }
+  });
+
   // login (só no modo nuvem)
   $('#formLogin').addEventListener('submit', async (e) => {
     e.preventDefault(); $('#loginErro').textContent = '';
@@ -987,7 +1019,7 @@ function ligarEventos() {
 
 async function aposLogin() {
   gestor = await db.gestorLogado();
-  if (!gestor) { await db.sair(); $('#loginErro').textContent = 'Esta conta não é a do gerente. Peça ao gerente para entrar.'; return; }
+  if (!gestor) { await db.sair(); $('#loginErro').textContent = 'Seu pedido de acesso foi enviado. Quando o gerente autorizar, é só entrar de novo.'; return; }
   await carregarTudo();
   if (!S.funcs.length && db.modo === 'nuvem') await semearNuvem();
   showModule(window.__destinoLogin || 'hoje');
