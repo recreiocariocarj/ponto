@@ -294,12 +294,23 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <section class="modulo" id="mod-equipe">
     <h1 class="titulo">A <em>equipe</em></h1>
     <p class="sub">Cadastre cada funcionário com a jornada diária. Os horários são lançados pelo gerente na aba Ponto.</p>
+    <form class="cartao" id="formEquipes" style="margin-bottom:18px">
+      <h2>Datas iniciais das equipes</h2>
+      <p class="legal" style="margin:0 0 10px">Cada equipe trabalha dia sim, dia não, a partir do primeiro dia de trabalho informado aqui. Para as duas se alternarem, ponha datas em dias seguidos.</p>
+      <div class="linha-form">
+        <label class="campo" style="flex:0 1 190px">Equipe 1: primeiro dia<input id="eqData1" type="date"></label>
+        <label class="campo" style="flex:0 1 190px">Equipe 2: primeiro dia<input id="eqData2" type="date"></label>
+        <button class="btn prim" type="submit" id="btnSalvarEquipes">Salvar datas</button>
+      </div>
+    </form>
     <form class="cartao" id="formFunc" style="margin-bottom:18px">
       <h2 id="formFuncTitulo">Novo funcionário</h2>
       <input type="hidden" id="funcId">
       <div class="linha-form">
         <label class="campo" style="flex:2 1 220px">Nome completo<input id="funcNome" required maxlength="80" placeholder="Ex.: Ana Beatriz Lopes"></label>
         <label class="campo">Função<input id="funcFuncao" maxlength="40" placeholder="Ex.: Garçonete"></label>
+        <label class="campo" style="flex:0 1 150px">Equipe<select id="funcEquipe"><option value="">Sem equipe</option><option value="1">Equipe 1</option><option value="2">Equipe 2</option></select></label>
+        <label class="campo" style="flex:0 1 150px">Horário de entrada<input id="funcEntrada" type="time"></label>
         <label class="campo" style="flex:0 1 190px">Escala<select id="funcEscala"><option value="padrao">Comum (6x1, 5x2…)</option><option value="12x36">12x36 (12h de trabalho, 36h de descanso)</option></select></label>
         <label class="campo" id="funcInicioWrap" style="flex:0 1 190px" hidden>Primeiro dia de trabalho<input id="funcInicio" type="date"></label>
         <label class="campo" style="flex:0 1 150px">Jornada por dia<input id="funcJornada" type="time" value="07:20" required></label>
@@ -443,10 +454,17 @@ function montarTurnos(marcs) {
 /** Espelho de um funcionário num intervalo de dias [ini, fim] (strings AAAA-MM-DD). */
 /** Escala 12x36: trabalha em dias alternados a partir do primeiro dia de trabalho cadastrado. */
 function is1236(f) { return f && f.escala === '12x36' && !!f.escala_inicio; }
+let EQUIPES = {}; // { 1: 'AAAA-MM-DD', 2: 'AAAA-MM-DD' } — primeiro dia de trabalho de cada equipe
+/** Primeiro dia de trabalho que vale para o funcionário: o da equipe dele ou, sem equipe, o da escala 12x36. */
+function inicioEscala(f) {
+  if (f && f.equipe && EQUIPES[f.equipe]) return EQUIPES[f.equipe];
+  return is1236(f) ? f.escala_inicio : null;
+}
 function diaEscalado(f, dia) {
-  if (!is1236(f)) return null; // null = escala comum, sem dia fixo
-  const n = Math.round((Date.parse(dia + 'T12:00:00Z') - Date.parse(f.escala_inicio + 'T12:00:00Z')) / 86400e3);
-  return n % 2 === 0;
+  const ini = inicioEscala(f);
+  if (!ini) return null; // null = escala comum, sem dia fixo
+  const n = Math.round((Date.parse(dia + 'T12:00:00Z') - Date.parse(ini + 'T12:00:00Z')) / 86400e3);
+  return Math.abs(n) % 2 === 0;
 }
 function espelho(func, marcsFunc, ajustesFunc, ini, fim) {
   const { turnos, problemas, emTurno } = montarTurnos(marcsFunc);
@@ -576,9 +594,11 @@ function criarBancoLocal() {
       return { tipo, momento, nome: f.nome };
     },
     async funcionarios() { return st.funcionarios.map(({ pin_hash, ...f }) => f); },
-    async criarFuncionario({ nome, funcao, jornada_min, pin, escala = 'padrao', escala_inicio = null }) {
-      st.funcionarios.push({ id: uid(), nome: nome.trim(), funcao: (funcao || '').trim(), jornada_min, escala, escala_inicio, pin_hash: await sha256(pin), ativo: true, exemplo: false }); salvar();
+    async criarFuncionario({ nome, funcao, jornada_min, pin, escala = 'padrao', escala_inicio = null, equipe = null, horario_entrada = null }) {
+      st.funcionarios.push({ id: uid(), nome: nome.trim(), funcao: (funcao || '').trim(), jornada_min, escala, escala_inicio, equipe, horario_entrada, pin_hash: await sha256(pin), ativo: true, exemplo: false }); salvar();
     },
+    async equipes() { return st.equipes || {}; },
+    async salvarEquipes(datas) { st.equipes = { ...(st.equipes || {}), ...datas }; salvar(); },
     async editarFuncionario(id, campos, pin) {
       const f = st.funcionarios.find((x) => x.id === id); Object.assign(f, campos);
       if (pin) f.pin_hash = await sha256(pin); salvar();
@@ -630,9 +650,25 @@ async function criarBancoNuvem(url, chave) {
     async recusarAcesso(id) { ok(await sb.rpc('recusar_acesso', { p_user: id })); },
     async equipeTerminal() { return ok(await sb.rpc('equipe_terminal')); },
     async baterPonto(id, pin) { const r = ok(await sb.rpc('bater_ponto', { p_funcionario: id, p_pin: pin })); return r[0]; },
-    async funcionarios() { return ok(await sb.from('funcionarios').select('id,nome,funcao,jornada_min,escala,escala_inicio,ativo,exemplo').order('nome')); },
-    async criarFuncionario({ nome, funcao, jornada_min, pin, exemplo = false, escala = 'padrao', escala_inicio = null }) {
-      return ok(await sb.rpc('criar_funcionario', { p_nome: nome, p_funcao: funcao || '', p_jornada: jornada_min, p_pin: pin, p_exemplo: exemplo, p_escala: escala, p_escala_inicio: escala_inicio }));
+    async funcionarios() {
+      // com o script 004 rodado vêm também equipe e horário de entrada; sem ele, o app segue funcionando
+      const novo = await sb.from('funcionarios').select('id,nome,funcao,jornada_min,escala,escala_inicio,equipe,horario_entrada,ativo,exemplo').order('nome');
+      if (!novo.error) return novo.data;
+      return ok(await sb.from('funcionarios').select('id,nome,funcao,jornada_min,escala,escala_inicio,ativo,exemplo').order('nome'));
+    },
+    async criarFuncionario({ nome, funcao, jornada_min, pin, exemplo = false, escala = 'padrao', escala_inicio = null, equipe = null, horario_entrada = null }) {
+      const id = ok(await sb.rpc('criar_funcionario', { p_nome: nome, p_funcao: funcao || '', p_jornada: jornada_min, p_pin: pin, p_exemplo: exemplo, p_escala: escala, p_escala_inicio: escala_inicio }));
+      if (equipe || horario_entrada) ok(await sb.from('funcionarios').update({ equipe, horario_entrada }).eq('id', id));
+      return id;
+    },
+    async equipes() {
+      const r = await sb.from('equipes').select('numero,data_inicial');
+      if (r.error) return {};
+      return Object.fromEntries(r.data.map((x) => [x.numero, x.data_inicial]));
+    },
+    async salvarEquipes(datas) {
+      const linhas = Object.entries(datas).filter(([, d]) => d).map(([n, d]) => ({ numero: Number(n), data_inicial: d }));
+      if (linhas.length) { const r = await sb.from('equipes').upsert(linhas); if (r.error) throw new Error(/relation|schema cache|does not exist/i.test(r.error.message) ? 'Falta rodar o script das equipes no banco (004)' : traduzErro(r.error.message)); }
     },
     async editarFuncionario(id, campos, pin) {
       ok(await sb.from('funcionarios').update(campos).eq('id', id));
@@ -658,6 +694,7 @@ function traduzErro(m) {
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com a internet';
   if (/rate limit|too many|429|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
   if (/Email not confirmed/i.test(m)) return 'Confirme o e-mail pelo link que enviamos e depois use "Entrar".';
+  if (/equipe|horario_entrada/i.test(m) && /column|schema cache|permission/i.test(m)) return 'Falta rodar o script das equipes no banco (004)';
   if (!m) return 'Não foi possível concluir. Tente de novo em instantes.';
   return m;
 }
@@ -670,7 +707,7 @@ const PROTEGIDOS = ['terminal', 'hoje', 'espelho', 'escala', 'banco', 'equipe'];
 let moduloAtual = 'terminal';
 
 async function carregarTudo() {
-  [S.funcs, S.marcs, S.ajustes] = await Promise.all([db.funcionarios(), db.marcacoes(), db.ajustes()]);
+  [S.funcs, S.marcs, S.ajustes, EQUIPES] = await Promise.all([db.funcionarios(), db.marcacoes(), db.ajustes(), db.equipes()]);
 }
 const marcsDe = (id) => S.marcs.filter((m) => m.funcionario_id === id);
 const ajustesDe = (id) => S.ajustes.filter((a) => a.funcionario_id === id);
@@ -721,6 +758,8 @@ function renderListaPonto() {
   $('#pontoLista').innerHTML = ms.length ? ms.map((m) => `<div class="item"><span>${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} às <b>${horaLocal(m.momento)}</b>${m.justificativa ? ' — ' + esc(m.justificativa) : ''}</span> <button type="button" class="btn perigo peq" data-del-ponto="${m.id}">Excluir</button></div>`).join('') : '<p class="vazio">Nada lançado neste dia ainda.</p>';
   // sugere o tipo seguinte: depois de uma entrada vem a saída
   if (ms.length) $('#pontoTipo').value = ms[ms.length - 1].tipo === 'entrada' ? 'saida' : 'entrada';
+  // sem nada lançado e hora em branco: sugere o horário de entrada cadastrado
+  if (f && f.horario_entrada && !ms.length && !$('#pontoHora').value) { $('#pontoTipo').value = 'entrada'; $('#pontoHora').value = f.horario_entrada; }
 }
 async function lancarPonto(e) {
   e.preventDefault();
@@ -845,21 +884,24 @@ function renderEscala() {
   const cab = dias.map((d) => { const dt = new Date(d + 'T12:00:00Z'); return `<th class="n">${SEM[dt.getUTCDay()]}<br>${d.slice(8)}/${d.slice(5, 7)}${d === hoje ? '<br><span class="dentro">hoje</span>' : ''}</th>`; }).join('');
   const lista = S.funcs.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
   $('#escalaTabela').innerHTML = `<thead><tr><th>Funcionário</th>${cab}</tr></thead><tbody>` + (lista.length ? lista.map((f) => {
-    const cel = dias.map((d) => { const e = diaEscalado(f, d); return e === null ? '<td class="n">—</td>' : e ? '<td class="n"><span class="dentro">12h</span></td>' : '<td class="n"><span class="fora">folga</span></td>'; }).join('');
-    return `<tr><td><b>${esc(f.nome)}</b><br><small>${is1236(f) ? 'Escala 12x36' : 'Escala comum'}</small></td>${cel}</tr>`;
+    const cel = dias.map((d) => { const e = diaEscalado(f, d); return e === null ? '<td class="n">—</td>' : e ? `<td class="n"><span class="dentro">${f.horario_entrada || (is1236(f) ? '12h' : 'trab.')}</span></td>` : '<td class="n"><span class="fora">folga</span></td>'; }).join('');
+    const rot = f.equipe && EQUIPES[f.equipe] ? `Equipe ${f.equipe}` : is1236(f) ? 'Escala 12x36' : f.equipe ? `Equipe ${f.equipe} (sem data inicial)` : 'Escala comum';
+    return `<tr><td><b>${esc(f.nome)}</b><br><small>${rot}${f.horario_entrada ? ' · entra às ' + f.horario_entrada : ''}</small></td>${cel}</tr>`;
   }).join('') : '<tr><td colspan="15" class="vazio">Nenhum funcionário ainda.</td></tr>') + '</tbody>';
 }
 
 // ── equipe ──
 function renderEquipe() {
-  $('#equipeTabela').innerHTML = `<thead><tr><th>Nome</th><th>Função</th><th>Escala</th><th class="n">Jornada/dia</th><th class="n">Saldo do banco</th><th>Situação</th><th></th></tr></thead><tbody>` +
+  $('#equipeTabela').innerHTML = `<thead><tr><th>Nome</th><th>Função</th><th>Equipe</th><th>Entrada</th><th>Escala</th><th class="n">Jornada/dia</th><th class="n">Saldo do banco</th><th>Situação</th><th></th></tr></thead><tbody>` +
     (S.funcs.length ? S.funcs.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => {
       const b = saldoBanco(f, marcsDe(f.id), ajustesDe(f.id));
-      return `<tr><td><b>${esc(f.nome)}</b>${f.exemplo ? '<span class="tag-ex">exemplo</span>' : ''}</td><td>${esc(f.funcao)}</td><td>${is1236(f) ? '12x36' : 'Comum'}</td><td class="n">${fmtMin(f.jornada_min)}</td>
+      return `<tr><td><b>${esc(f.nome)}</b>${f.exemplo ? '<span class="tag-ex">exemplo</span>' : ''}</td><td>${esc(f.funcao)}</td><td>${f.equipe ? 'Equipe ' + f.equipe : '—'}</td><td>${f.horario_entrada || '—'}</td><td>${is1236(f) ? '12x36' : 'Comum'}</td><td class="n">${fmtMin(f.jornada_min)}</td>
       <td class="n ${b.saldo < 0 ? 'neg' : 'pos'}">${fmtMin(b.saldo, true)}</td><td>${f.ativo ? '<span class="dentro">ativo</span>' : '<span class="fora">inativo</span>'}</td>
       <td style="white-space:nowrap"><button class="btn sec peq" data-edit="${f.id}">Editar</button> <button class="btn sec peq" data-ativo="${f.id}">${f.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`;
-    }).join('') : '<tr><td colspan="7" class="vazio">Nenhum funcionário ainda: cadastre o primeiro acima.</td></tr>') + '</tbody>';
+    }).join('') : '<tr><td colspan="9" class="vazio">Nenhum funcionário ainda: cadastre o primeiro acima.</td></tr>') + '</tbody>';
   $('#btnRemoverExemplos').hidden = !S.funcs.some((f) => f.exemplo);
+  if (document.activeElement !== $('#eqData1')) $('#eqData1').value = EQUIPES[1] || '';
+  if (document.activeElement !== $('#eqData2')) $('#eqData2').value = EQUIPES[2] || '';
   renderAcessos();
 }
 async function renderAcessos() {
@@ -963,13 +1005,24 @@ function ligarEventos() {
     if (jornada_min < 60 || jornada_min > 720) return toast('Jornada entre 1h e 12h por dia', true);
     const escala = $('#funcEscala').value, escala_inicio = escala === '12x36' ? ($('#funcInicio').value || null) : null;
     if (escala === '12x36' && !escala_inicio) return toast('Informe o primeiro dia de trabalho na escala 12x36', true);
+    const equipe = $('#funcEquipe').value ? Number($('#funcEquipe').value) : null, horario_entrada = $('#funcEntrada').value || null;
+    if (equipe && !EQUIPES[equipe]) return toast(`Defina antes a data inicial da Equipe ${equipe}, no quadro acima`, true);
     try {
-      if (id) await db.editarFuncionario(id, { nome, funcao, jornada_min, escala, escala_inicio }, null);
-      else await db.criarFuncionario({ nome, funcao, jornada_min, pin, escala, escala_inicio });
+      if (id) await db.editarFuncionario(id, { nome, funcao, jornada_min, escala, escala_inicio, equipe, horario_entrada }, null);
+      else await db.criarFuncionario({ nome, funcao, jornada_min, pin, escala, escala_inicio, equipe, horario_entrada });
       await carregarTudo(); limparFormFunc(); renderEquipe(); toast(id ? 'Cadastro atualizado' : `${nome.split(' ')[0]} entrou na equipe`);
     } catch (er) { toast(er.message, true); }
   });
   $('#btnCancelarFunc').addEventListener('click', limparFormFunc);
+  $('#formEquipes').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d1 = $('#eqData1').value, d2 = $('#eqData2').value;
+    if (!d1 && !d2) return toast('Informe a data inicial de pelo menos uma equipe', true);
+    try {
+      await db.salvarEquipes({ ...(d1 ? { 1: d1 } : {}), ...(d2 ? { 2: d2 } : {}) });
+      await carregarTudo(); renderEquipe(); toast('Datas das equipes salvas');
+    } catch (er) { toast(er.message, true); }
+  });
   $('#funcEscala').addEventListener('change', () => {
     const is = $('#funcEscala').value === '12x36'; $('#funcInicioWrap').hidden = !is;
     if (is) { $('#funcJornada').value = '12:00'; if (!$('#funcInicio').value) $('#funcInicio').value = hojeStr(); }
@@ -979,6 +1032,7 @@ function ligarEventos() {
     if (ed) {
       const f = funcPorId(ed.dataset.edit);
       $('#funcId').value = f.id; $('#funcNome').value = f.nome; $('#funcFuncao').value = f.funcao; $('#funcJornada').value = minParaHhmm(f.jornada_min); 
+      $('#funcEquipe').value = f.equipe || ''; $('#funcEntrada').value = f.horario_entrada || '';
       $('#funcEscala').value = is1236(f) ? '12x36' : 'padrao'; $('#funcInicio').value = f.escala_inicio || ''; $('#funcInicioWrap').hidden = !is1236(f);
       $('#formFuncTitulo').textContent = 'Editar ' + f.nome; $('#btnSalvarFunc').textContent = 'Salvar alterações'; $('#btnCancelarFunc').hidden = false;
       $('#funcNome').focus(); window.scrollTo({ top: 0, behavior: 'smooth' });
