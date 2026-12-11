@@ -186,7 +186,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <div class="marca"><div class="sol" aria-hidden="true"></div><div><b>Recreio Carioca</b><small>Bar e Lounge · Ponto</small></div></div>
   <span id="selo" class="selo">…</span>
   <nav class="abas" id="abas">
-    <button data-mod="terminal" class="ativa">Bater ponto</button>
+    <button data-mod="terminal" class="ativa">Ponto</button>
     <button data-mod="hoje">Hoje</button>
     <button data-mod="espelho">Espelho de ponto</button>
     <button data-mod="escala">Escala</button>
@@ -204,13 +204,25 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
       <div class="relogio">
         <div class="hora num" id="hora">--:--</div>
         <div class="data" id="data">—</div>
-        <p class="dica">Toque no seu nome, digite o seu PIN e pronto: o sistema sabe se é entrada ou saída.</p>
+        <p class="dica">Os horários são lançados pelo gerente, conforme a folha de ponto, em qualquer data e horário.</p>
         <div class="onda" aria-hidden="true"></div>
       </div>
       <div>
-        <h1 class="titulo">Quem está <em>chegando?</em></h1>
-        <p class="sub" id="resumoTerminal">Carregando a equipe…</p>
-        <div class="equipe-term" id="equipeTerminal"></div>
+        <h1 class="titulo">Lançar <em>ponto</em></h1>
+        <p class="sub" id="resumoTerminal">Escolha o funcionário e lance os horários da folha de ponto.</p>
+        <form class="cartao" id="formPonto">
+          <div class="grade">
+            <label class="campo">Funcionário<select id="pontoFunc" required></select></label>
+            <div class="linha-form">
+              <label class="campo">Data<input type="date" id="pontoData" required></label>
+              <label class="campo">Hora<input type="time" id="pontoHora" required></label>
+              <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></label>
+            </div>
+            <label class="campo">Observação (opcional)<input id="pontoObs" maxlength="140" placeholder="Ex.: conforme folha de ponto"></label>
+            <button class="btn prim" type="submit" id="btnLancarPonto">Lançar ponto</button>
+          </div>
+        </form>
+        <div class="cartao" style="margin-top:18px"><h2 id="pontoListaTitulo">Lançamentos do dia</h2><div class="lista" id="pontoLista"></div></div>
       </div>
     </div>
   </section>
@@ -219,7 +231,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <section class="modulo" id="mod-login">
     <div class="login cartao">
       <h2>Acesso restrito</h2>
-      <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema. Depois de entrar, este aparelho fica liberado para a equipe bater o ponto com o PIN. O primeiro acesso criado vira o gerente do sistema.</p>
+      <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema e lançar os horários da folha de ponto. O primeiro acesso criado vira o gerente do sistema.</p>
       <form id="formLogin" class="grade">
         <label class="campo">E-mail<input type="email" id="loginEmail" required autocomplete="username"></label>
         <label class="campo">Senha<input type="password" id="loginSenha" required minlength="6" autocomplete="current-password"></label>
@@ -281,7 +293,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <!-- EQUIPE -->
   <section class="modulo" id="mod-equipe">
     <h1 class="titulo">A <em>equipe</em></h1>
-    <p class="sub">Cadastre cada funcionário com a jornada diária e um PIN de 4 a 6 números para bater o ponto.</p>
+    <p class="sub">Cadastre cada funcionário com a jornada diária. Os horários são lançados pelo gerente na aba Ponto.</p>
     <form class="cartao" id="formFunc" style="margin-bottom:18px">
       <h2 id="formFuncTitulo">Novo funcionário</h2>
       <input type="hidden" id="funcId">
@@ -291,25 +303,15 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
         <label class="campo" style="flex:0 1 190px">Escala<select id="funcEscala"><option value="padrao">Comum (6x1, 5x2…)</option><option value="12x36">12x36 (12h de trabalho, 36h de descanso)</option></select></label>
         <label class="campo" id="funcInicioWrap" style="flex:0 1 190px" hidden>Primeiro dia de trabalho<input id="funcInicio" type="date"></label>
         <label class="campo" style="flex:0 1 150px">Jornada por dia<input id="funcJornada" type="time" value="07:20" required></label>
-        <label class="campo" style="flex:0 1 140px">PIN<input id="funcPin" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="4 a 6 números"></label>
         <button class="btn prim" type="submit" id="btnSalvarFunc">Adicionar funcionário</button>
         <button class="btn sec" type="button" id="btnCancelarFunc" hidden>Cancelar</button>
       </div>
-      <p class="legal" style="margin-top:10px">Jornada: 7h20 por dia = escala 6x1 com 44h semanais; 8h = 5x2 com sábado livre. Na escala 12x36 a jornada fica em 12h e o dia informado é um dia de trabalho; os dias de folga alternam a partir dele. Na edição, deixe o PIN em branco para manter o atual.</p>
+      <p class="legal" style="margin-top:10px">Jornada: 7h20 por dia = escala 6x1 com 44h semanais; 8h = 5x2 com sábado livre. Na escala 12x36 a jornada fica em 12h e o dia informado é um dia de trabalho; os dias de folga alternam a partir dele.</p>
     </form>
     <div class="tabela-wrap"><table id="equipeTabela"></table></div>
     <div style="margin-top:14px"><button class="btn perigo peq" id="btnRemoverExemplos">Remover funcionários de exemplo</button></div>
   </section>
 </main>
-
-<!-- modal PIN -->
-<div class="veu" id="veuPin"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pinNome">
-  <button class="fechar" data-fecha aria-label="Fechar">×</button>
-  <h3 id="pinNome">—</h3><p class="acao" id="pinAcao">—</p>
-  <div class="pin-vis" id="pinVis"></div>
-  <div class="teclado" id="teclado"></div>
-  <div class="msg-erro" id="pinErro"></div>
-</div></div>
 
 <!-- modal marcação manual -->
 <div class="veu" id="veuMarc"><form class="modal" id="formMarc">
@@ -646,6 +648,9 @@ function traduzErro(m) {
   if (/User already registered/i.test(m)) return 'Este e-mail já tem acesso. Use "Entrar".';
   if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com a internet';
+  if (/rate limit|too many|429|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+  if (/Email not confirmed/i.test(m)) return 'Confirme o e-mail pelo link que enviamos e depois use "Entrar".';
+  if (!m) return 'Não foi possível concluir. Tente de novo em instantes.';
   return m;
 }
 
@@ -653,7 +658,7 @@ function traduzErro(m) {
 const cfg = window.PONTO_CONFIG || {};
 let db, gestor = false;
 const S = { funcs: [], marcs: [], ajustes: [] };
-const PROTEGIDOS = ['hoje', 'espelho', 'escala', 'banco', 'equipe'];
+const PROTEGIDOS = ['terminal', 'hoje', 'espelho', 'escala', 'banco', 'equipe'];
 let moduloAtual = 'terminal';
 
 async function carregarTudo() {
@@ -664,8 +669,8 @@ const ajustesDe = (id) => S.ajustes.filter((a) => a.funcionario_id === id);
 const funcPorId = (id) => S.funcs.find((f) => f.id === id);
 
 async function showModule(nome) {
-  // na nuvem, o app inteiro (inclusive a tela de bater ponto) só abre depois do login do gerente
-  const exigeLogin = PROTEGIDOS.includes(nome) || (nome === 'terminal' && db.modo === 'nuvem');
+  // na nuvem, o app inteiro só abre depois do login do gerente
+  const exigeLogin = PROTEGIDOS.includes(nome);
   if (exigeLogin && !gestor) {
     gestor = await db.gestorLogado().catch(() => false);
     if (!gestor) { mostrar('login'); marcarAba(nome); window.__destinoLogin = nome; return; }
@@ -690,50 +695,36 @@ function tic() {
   const dt = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(agora);
   $('#data').textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
 }
-async function renderTerminal() {
-  const box = $('#equipeTerminal');
+function renderTerminal() {
+  const ativos = S.funcs.filter((f) => f.ativo);
+  const sel = $('#pontoFunc'), atual = sel.value;
+  sel.innerHTML = ativos.map((f) => `<option value="${f.id}">${esc(f.nome)}</option>`).join('');
+  if (atual && ativos.some((f) => f.id === atual)) sel.value = atual;
+  if (!$('#pontoData').value) $('#pontoData').value = hojeStr();
+  $('#resumoTerminal').textContent = ativos.length ? 'Escolha o funcionário e lance os horários da folha de ponto, em qualquer data e horário.' : 'Nenhum funcionário cadastrado ainda. Cadastre na aba Equipe.';
+  $('#btnLancarPonto').disabled = !ativos.length;
+  renderListaPonto();
+}
+function renderListaPonto() {
+  const id = $('#pontoFunc').value, dia = $('#pontoData').value;
+  const f = funcPorId(id);
+  $('#pontoListaTitulo').textContent = f && dia ? `Lançamentos de ${f.nome.split(' ')[0]} em ${dia.split('-').reverse().join('/')}` : 'Lançamentos do dia';
+  const ms = f && dia ? marcsDe(id).filter((m) => diaLocal(m.momento) === dia).sort((a, b) => new Date(a.momento) - new Date(b.momento)) : [];
+  $('#pontoLista').innerHTML = ms.length ? ms.map((m) => `<div class="item"><span>${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} às <b>${horaLocal(m.momento)}</b>${m.justificativa ? ' — ' + esc(m.justificativa) : ''}</span> <button type="button" class="btn perigo peq" data-del-ponto="${m.id}">Excluir</button></div>`).join('') : '<p class="vazio">Nada lançado neste dia ainda.</p>';
+  // sugere o tipo seguinte: depois de uma entrada vem a saída
+  if (ms.length) $('#pontoTipo').value = ms[ms.length - 1].tipo === 'entrada' ? 'saida' : 'entrada';
+}
+async function lancarPonto(e) {
+  e.preventDefault();
+  const m = { funcionario_id: $('#pontoFunc').value, momento: deLocal($('#pontoData').value, $('#pontoHora').value).toISOString(), tipo: $('#pontoTipo').value, justificativa: $('#pontoObs').value.trim() || 'Lançado da folha de ponto' };
+  if (!m.funcionario_id) return toast('Escolha o funcionário', true);
+  if (marcsDe(m.funcionario_id).some((x) => new Date(x.momento).getTime() === new Date(m.momento).getTime())) return toast('Já existe um lançamento neste mesmo horário', true);
   try {
-    const eq = await db.equipeTerminal();
-    const dentro = eq.filter((p) => p.dentro).length;
-    $('#resumoTerminal').textContent = eq.length ? `${dentro} de ${eq.length} na casa agora.` : 'Nenhum funcionário cadastrado ainda. O gerente cadastra na aba Equipe.';
-    box.innerHTML = eq.map((p) => `
-      <button class="pessoa" data-id="${p.id}" data-nome="${esc(p.nome)}" data-dentro="${p.dentro}">
-        <span class="avatar" style="background:${corDe(p.id)}">${esc(iniciais(p.nome))}</span>
-        <span><span class="nome">${esc(p.nome)}</span><br><span class="funcao">${esc(p.funcao)}</span><br>
-        <span class="estado ${p.dentro ? 'dentro' : 'fora'}"><span class="pontinho"></span>${p.dentro ? 'no turno desde ' + horaLocal(p.ultima) : 'fora do turno'}</span></span>
-      </button>`).join('');
-  } catch (e) { box.innerHTML = `<p class="vazio">Não deu pra carregar a equipe: ${esc(e.message)}</p>`; }
-}
-let pinAlvo = null, pinDig = '';
-function abrirPin(btn) {
-  pinAlvo = btn.dataset.id; pinDig = '';
-  $('#pinNome').textContent = btn.dataset.nome;
-  $('#pinAcao').textContent = btn.dataset.dentro === 'true' ? 'Digite o PIN para registrar a SAÍDA.' : 'Digite o PIN para registrar a ENTRADA.';
-  $('#pinErro').textContent = ''; desenharPin(); $('#veuPin').classList.add('aberto');
-}
-function desenharPin() { $('#pinVis').innerHTML = Array.from({ length: Math.max(4, pinDig.length) }, (_, i) => `<i class="${i < pinDig.length ? 'cheio' : ''}"></i>`).join(''); }
-function montarTeclado() {
-  $('#teclado').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].map((k) => `<button type="button" data-k="${k}" class="${k === 'OK' ? 'ok' : ''}" aria-label="${k === '⌫' ? 'Apagar' : k === 'OK' ? 'Confirmar' : k}">${k}</button>`).join('');
-}
-async function teclar(k) {
-  if (k === '⌫') pinDig = pinDig.slice(0, -1);
-  else if (k === 'OK') return confirmarPin();
-  else if (pinDig.length < 6) pinDig += k;
-  $('#pinErro').textContent = ''; desenharPin();
-}
-let batendo = false;
-async function confirmarPin() {
-  if (batendo) return;
-  if (pinDig.length < 4) { $('#pinErro').textContent = 'O PIN tem pelo menos 4 números'; return; }
-  batendo = true;
-  try {
-    const r = await db.baterPonto(pinAlvo, pinDig);
-    fecharModais();
-    const primeiro = r.nome.split(' ')[0];
-    toast(r.tipo === 'entrada' ? `Entrada às ${horaLocal(r.momento)} — bom turno, ${primeiro}!` : `Saída às ${horaLocal(r.momento)} — até a próxima, ${primeiro}.`);
-    renderTerminal();
-  } catch (e) { $('#pinErro').textContent = e.message; pinDig = ''; desenharPin(); }
-  finally { batendo = false; }
+    await db.novaMarcacao(m); await carregarTudo();
+    $('#pontoHora').value = ''; $('#pontoObs').value = '';
+    renderListaPonto();
+    toast(`${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} das ${horaLocal(m.momento)} lançada`);
+  } catch (er) { toast(er.message, true); }
 }
 
 // ── hoje ──
@@ -865,7 +856,6 @@ function renderEquipe() {
 function limparFormFunc() {
   $('#formFunc').reset(); $('#funcId').value = ''; $('#funcJornada').value = '07:20'; $('#funcInicioWrap').hidden = true;
   $('#formFuncTitulo').textContent = 'Novo funcionário'; $('#btnSalvarFunc').textContent = 'Adicionar funcionário'; $('#btnCancelarFunc').hidden = true;
-  $('#funcPin').placeholder = '4 a 6 números';
 }
 
 // ═════════════════════ modais e eventos ═════════════════════
@@ -884,12 +874,15 @@ function abrirAjuste(id) {
 
 function ligarEventos() {
   $('#abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-mod]'); if (b) showModule(b.dataset.mod); });
-  $('#equipeTerminal').addEventListener('click', (e) => { const b = e.target.closest('.pessoa'); if (b) abrirPin(b); });
-  montarTeclado();
-  $('#teclado').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) teclar(b.dataset.k); });
+  $('#formPonto').addEventListener('submit', lancarPonto);
+  $('#pontoFunc').addEventListener('change', renderListaPonto); $('#pontoData').addEventListener('change', renderListaPonto);
+  $('#pontoLista').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-ponto]'); if (!b) return;
+    if (!confirm('Excluir este lançamento? As horas do dia serão recalculadas.')) return;
+    try { await db.excluirMarcacao(b.dataset.delPonto); await carregarTudo(); renderListaPonto(); toast('Lançamento excluído'); } catch (er) { toast(er.message, true); }
+  });
   document.addEventListener('keydown', (e) => {
-    if (!$('#veuPin').classList.contains('aberto')) { if (e.key === 'Escape') fecharModais(); return; }
-    if (/^[0-9]$/.test(e.key)) teclar(e.key); else if (e.key === 'Backspace') teclar('⌫'); else if (e.key === 'Enter') teclar('OK'); else if (e.key === 'Escape') fecharModais();
+    if (e.key === 'Escape') fecharModais();
   });
   document.querySelectorAll('[data-fecha]').forEach((b) => b.addEventListener('click', fecharModais));
   document.querySelectorAll('.veu').forEach((v) => v.addEventListener('click', (e) => { if (e.target === v) fecharModais(); }));
@@ -943,14 +936,13 @@ function ligarEventos() {
   $('#formFunc').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = $('#funcId').value, nome = $('#funcNome').value.trim(), funcao = $('#funcFuncao').value.trim();
-    const jornada_min = hhmmParaMin($('#funcJornada').value), pin = $('#funcPin').value.trim();
+    const jornada_min = hhmmParaMin($('#funcJornada').value), pin = String(Math.floor(100000 + Math.random() * 900000));
     if (nome.length < 2) return toast('Informe o nome', true);
     if (jornada_min < 60 || jornada_min > 720) return toast('Jornada entre 1h e 12h por dia', true);
     const escala = $('#funcEscala').value, escala_inicio = escala === '12x36' ? ($('#funcInicio').value || null) : null;
     if (escala === '12x36' && !escala_inicio) return toast('Informe o primeiro dia de trabalho na escala 12x36', true);
-    if ((!id || pin) && !/^[0-9]{4,6}$/.test(pin)) return toast('O PIN precisa ter de 4 a 6 números', true);
     try {
-      if (id) await db.editarFuncionario(id, { nome, funcao, jornada_min, escala, escala_inicio }, pin || null);
+      if (id) await db.editarFuncionario(id, { nome, funcao, jornada_min, escala, escala_inicio }, null);
       else await db.criarFuncionario({ nome, funcao, jornada_min, pin, escala, escala_inicio });
       await carregarTudo(); limparFormFunc(); renderEquipe(); toast(id ? 'Cadastro atualizado' : `${nome.split(' ')[0]} entrou na equipe`);
     } catch (er) { toast(er.message, true); }
@@ -964,9 +956,9 @@ function ligarEventos() {
     const ed = e.target.closest('[data-edit]'), at = e.target.closest('[data-ativo]');
     if (ed) {
       const f = funcPorId(ed.dataset.edit);
-      $('#funcId').value = f.id; $('#funcNome').value = f.nome; $('#funcFuncao').value = f.funcao; $('#funcJornada').value = minParaHhmm(f.jornada_min); $('#funcPin').value = '';
+      $('#funcId').value = f.id; $('#funcNome').value = f.nome; $('#funcFuncao').value = f.funcao; $('#funcJornada').value = minParaHhmm(f.jornada_min); 
       $('#funcEscala').value = is1236(f) ? '12x36' : 'padrao'; $('#funcInicio').value = f.escala_inicio || ''; $('#funcInicioWrap').hidden = !is1236(f);
-      $('#funcPin').placeholder = 'manter o atual'; $('#formFuncTitulo').textContent = 'Editar ' + f.nome; $('#btnSalvarFunc').textContent = 'Salvar alterações'; $('#btnCancelarFunc').hidden = false;
+      $('#formFuncTitulo').textContent = 'Editar ' + f.nome; $('#btnSalvarFunc').textContent = 'Salvar alterações'; $('#btnCancelarFunc').hidden = false;
       $('#funcNome').focus(); window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (at) {
@@ -1001,18 +993,18 @@ async function aposLogin() {
   showModule(window.__destinoLogin || 'hoje');
 }
 async function semearNuvem() {
-  for (const e of EXEMPLOS) await db.criarFuncionario({ nome: e.nome, funcao: e.funcao, jornada_min: e.jornada_min, pin: '1234', exemplo: true, escala: e.escala || 'padrao', escala_inicio: e.escala ? inicioExemplo1236() : null });
+  for (const e of EXEMPLOS) await db.criarFuncionario({ nome: e.nome, funcao: e.funcao, jornada_min: e.jornada_min, pin: String(Math.floor(100000 + Math.random() * 900000)), exemplo: true, escala: e.escala || 'padrao', escala_inicio: e.escala ? inicioExemplo1236() : null });
   await carregarTudo();
   const ordenados = EXEMPLOS.map((e) => S.funcs.find((f) => f.nome === e.nome));
   await db.inserirMarcacoes(gerarMarcacoesExemplo(ordenados));
   await carregarTudo();
-  toast('Coloquei 5 funcionários de exemplo (PIN 1234) para você ver o sistema funcionando');
+  toast('Coloquei 5 funcionários de exemplo para você ver o sistema funcionando');
 }
 
 // contrato das obras: apresentação
 window.build = () => document.querySelectorAll('.modulo.ativo .kpi, .modulo.ativo .pessoa, .modulo.ativo .cartao').forEach((el, i) => { el.style.animation = `entra .5s ${i * 0.09}s both cubic-bezier(.2,.7,.2,1)`; });
 window.focusOn = (sel) => { const el = document.querySelector(sel); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.outline = '2px solid var(--coral)'; el.style.transform = 'scale(1.03)'; setTimeout(() => { el.style.outline = ''; el.style.transform = ''; }, 2200); } };
-window.interact = async () => { await showModule('terminal'); const b = document.querySelector('.pessoa'); if (b) abrirPin(b); };
+window.interact = async () => { await showModule('terminal'); $('#pontoHora').focus(); };
 
 // ═════════════════════ partida ═════════════════════
 (async function partida() {
@@ -1031,7 +1023,7 @@ window.interact = async () => { await showModule('terminal'); const b = document
   $('#selo').className = 'selo ' + db.modo;
   ligarEventos();
   const pedido = new URLSearchParams(location.search).get('modulo') || location.hash.slice(1);
-  await showModule(['terminal', ...PROTEGIDOS].includes(pedido) ? pedido : 'terminal');
+  await showModule(PROTEGIDOS.includes(pedido) ? pedido : 'terminal');
   setInterval(() => { if (moduloAtual === 'terminal' && !document.querySelector('.veu.aberto')) renderTerminal(); else if (moduloAtual === 'hoje') renderHoje(); }, 60000);
 })();
 </script>
