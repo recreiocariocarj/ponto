@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script src="config.js"></script>
+<script src="supabase.js"></script>
 <style>
 :root{
   --fundo:#0b1416; --painel:#111d20; --painel2:#16262a; --linha:#22363b;
@@ -196,9 +197,6 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
 </header>
 
 <main>
-  <div id="avisoDemo" class="aviso-demo" hidden>
-    <span>⚠</span><div><b>Modo demonstração:</b> os dados ficam só neste aparelho até o banco na nuvem ser ligado. Os funcionários marcados como <span class="tag-ex">exemplo</span> usam o PIN <b class="num">1234</b> e podem ser removidos na aba Equipe.</div>
-  </div>
 
   <!-- TERMINAL -->
   <section class="modulo ativo" id="mod-terminal">
@@ -597,7 +595,7 @@ function criarBancoLocal() {
 function proxDiaN(s, n) { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 async function criarBancoNuvem(url, chave) {
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  const createClient = window.supabase?.createClient || (await import('https://esm.sh/@supabase/supabase-js@2')).createClient;
   const sb = createClient(url, chave, { auth: { persistSession: true } });
   const ok = ({ data, error }) => { if (error) throw new Error(traduzErro(error.message)); return data; };
   const todos = async (tabela, ordem) => {
@@ -1021,11 +1019,16 @@ window.interact = async () => { await showModule('terminal'); const b = document
   tic(); setInterval(tic, 1000);
   try {
     db = cfg.supabaseUrl && cfg.supabaseAnonKey ? await criarBancoNuvem(cfg.supabaseUrl, cfg.supabaseAnonKey) : criarBancoLocal();
-  } catch (e) { toast('Sem conexão com o banco na nuvem: ' + e.message, true); db = criarBancoLocal(); }
+  } catch (e) {
+    // Banco na nuvem configurado e fora do ar: NÃO cai no modo de exemplo (o ponto ficaria só neste aparelho).
+    document.querySelector('main').innerHTML = '<div style="max-width:460px;margin:12vh auto;text-align:center"><h2>Sem conexão com o banco na nuvem</h2><p style="opacity:.85">Confira a internet deste aparelho e tente de novo. Nenhum ponto foi registrado.</p><button id="btnRetentar" style="margin-top:14px;padding:12px 22px;border-radius:10px;border:0;font-weight:700;cursor:pointer;background:#ff7a59;color:#1a1310">Tentar de novo</button></div>';
+    document.getElementById('btnRetentar').onclick = () => location.reload();
+    $('#selo').textContent = 'sem conexão'; const abas = document.querySelector('#abas'); if (abas) abas.style.display = 'none';
+    return;
+  }
   await db.iniciar();
   $('#selo').textContent = db.modo === 'nuvem' ? '● na nuvem' : 'demonstração';
   $('#selo').className = 'selo ' + db.modo;
-  $('#avisoDemo').hidden = db.modo !== 'demo';
   ligarEventos();
   const pedido = new URLSearchParams(location.search).get('modulo') || location.hash.slice(1);
   await showModule(['terminal', ...PROTEGIDOS].includes(pedido) ? pedido : 'terminal');
