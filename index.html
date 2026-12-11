@@ -73,6 +73,7 @@ label.campo{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:va
 .linha-form{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .linha-form>.campo{flex:1 1 150px}
 .aviso-demo[hidden]{display:none}
+body.trancado #abas{display:none}
 .aviso-demo{display:flex;gap:12px;align-items:flex-start;border:1px dashed rgba(255,204,77,.45);color:#f3e2b0;background:rgba(255,204,77,.06);border-radius:var(--r2);padding:12px 14px;margin-bottom:18px;font-size:14px}
 .tag-ex{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a1410;background:var(--alerta);padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:2px}
 
@@ -219,8 +220,8 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <!-- LOGIN -->
   <section class="modulo" id="mod-login">
     <div class="login cartao">
-      <h2>Acesso do gerente</h2>
-      <p class="sub" style="margin-bottom:16px">Painel, espelho, banco de horas e equipe ficam protegidos. O primeiro acesso criado vira o gerente do sistema.</p>
+      <h2>Acesso restrito</h2>
+      <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema. Depois de entrar, este aparelho fica liberado para a equipe bater o ponto com o PIN. O primeiro acesso criado vira o gerente do sistema.</p>
       <form id="formLogin" class="grade">
         <label class="campo">E-mail<input type="email" id="loginEmail" required autocomplete="username"></label>
         <label class="campo">Senha<input type="password" id="loginSenha" required minlength="6" autocomplete="current-password"></label>
@@ -665,7 +666,9 @@ const ajustesDe = (id) => S.ajustes.filter((a) => a.funcionario_id === id);
 const funcPorId = (id) => S.funcs.find((f) => f.id === id);
 
 async function showModule(nome) {
-  if (PROTEGIDOS.includes(nome) && !gestor) {
+  // na nuvem, o app inteiro (inclusive a tela de bater ponto) só abre depois do login do gerente
+  const exigeLogin = PROTEGIDOS.includes(nome) || (nome === 'terminal' && db.modo === 'nuvem');
+  if (exigeLogin && !gestor) {
     gestor = await db.gestorLogado().catch(() => false);
     if (!gestor) { mostrar('login'); marcarAba(nome); window.__destinoLogin = nome; return; }
   }
@@ -676,6 +679,7 @@ async function showModule(nome) {
 window.showModule = showModule;
 function mostrar(nome) {
   moduloAtual = nome;
+  document.body.classList.toggle('trancado', nome === 'login' && db.modo === 'nuvem');
   document.querySelectorAll('.modulo').forEach((s) => s.classList.toggle('ativo', s.id === 'mod-' + nome));
   $('#btnSair').hidden = !(db.modo === 'nuvem' && gestor);
 }
@@ -988,7 +992,7 @@ function ligarEventos() {
     if (!email || senha.length < 6) { $('#loginErro').textContent = 'Preencha o e-mail e uma senha de pelo menos 6 caracteres'; return; }
     try { await db.criarAcesso(email, senha); await aposLogin(); } catch (er) { $('#loginErro').textContent = traduzErro(er.message); }
   });
-  $('#btnSair').addEventListener('click', async () => { await db.sair(); gestor = false; showModule('terminal'); toast('Você saiu do painel do gerente'); });
+  $('#btnSair').addEventListener('click', async () => { await db.sair(); gestor = false; showModule('terminal'); toast('Você saiu do sistema'); });
 }
 
 async function aposLogin() {
