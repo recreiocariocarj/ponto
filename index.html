@@ -532,6 +532,12 @@ function espelho(func, marcsFunc, ajustesFunc, ini, fim) {
     const extra = Math.max(saldo, 0), debito = Math.max(-saldo, 0);
     const alertas = [];
     for (const t of ts) {
+      // Intervalo lançado à mão: marcações "Intervalo" dentro do turno formam pares (início, fim) e contam como intervalo tirado
+      const iv = marcsFunc.filter((m) => m.tipo === 'intervalo' && !m.sem_hora && new Date(m.momento) >= t.ini && new Date(m.momento) <= t.fim).map((m) => new Date(m.momento).getTime()).sort((a, b) => a - b);
+      let lancado = 0;
+      for (let i = 0; i + 1 < iv.length; i += 2) lancado += (iv[i + 1] - iv[i]) / 60000;
+      const gaps = t.intervalo;
+      t.intervalo = Math.max(gaps, lancado);
       if (is1236(func) ? t.trab > 840 : t.trab > 600) alertas.push({ txt: is1236(func) ? 'passou de 14h' : 'passou de 10h', grave: true });
       if (t.trab > 360 && t.intervalo < 60) alertas.push({ txt: t.intervalo ? `intervalo ${Math.round(t.intervalo)}min` : 'sem intervalo' });
       if (t.descansoAntes != null && t.descansoAntes < (is1236(func) ? 2070 : 660)) alertas.push({ txt: `descanso ${fmtMin(t.descansoAntes)}` });
