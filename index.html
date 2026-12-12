@@ -141,6 +141,9 @@ body.trancado #abas{display:none}
 .mk{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:13px;padding:3px 8px;border-radius:8px;background:#0c1719;border:1px solid var(--linha);margin:2px 4px 2px 0;cursor:default}
 .mk.e{border-color:rgba(70,209,189,.4)} .mk.s{border-color:rgba(255,122,89,.4)}
 .mk.man{border-style:dashed}
+.mk.oc{border-color:rgba(255,204,77,.5);color:#f3e2b0;font-family:inherit}
+.mk.oc.falta{border-color:rgba(255,99,99,.6);color:#ffb3b3}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;margin-top:6px;cursor:pointer}
 .mk button{all:unset;cursor:pointer;color:var(--apagado);font-size:14px;line-height:1}
 .mk button:hover{color:var(--erro)}
 
@@ -215,8 +218,8 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
             <label class="campo">Funcionário<select id="pontoFunc" required></select></label>
             <div class="linha-form">
               <label class="campo">Data<input type="date" id="pontoData" required></label>
-              <label class="campo">Hora<input type="time" id="pontoHora" required></label>
-              <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></label>
+              <label class="campo">Hora<input type="time" id="pontoHora" required><span class="chk"><input type="checkbox" id="pontoSemHora"> Sem hora</span></label>
+              <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="falta">Falta</option><option value="licenca">Licença médica</option><option value="liberado">Liberado</option></select></label>
             </div>
             <label class="campo">Observação (opcional)<input id="pontoObs" maxlength="140" placeholder="Ex.: conforme folha de ponto"></label>
             <button class="btn prim" type="submit" id="btnLancarPonto">Lançar ponto</button>
@@ -417,8 +420,20 @@ function minutosNoturnos(ini, fim) {
 }
 
 /** Monta os turnos de UM funcionário a partir das marcações (vira a meia-noite sem problema: o turno pertence ao dia da entrada). */
+// Ocorrências do dia (não são entrada/saída). Só a Falta gera horas negativas.
+const OCORR = { falta: 'Falta', licenca: 'Licença médica', liberado: 'Liberado' };
+const ehOcorr = (m) => !!OCORR[m.tipo];
+const rotuloTipo = (t) => OCORR[t] || (t === 'entrada' ? 'Entrada' : 'Saída');
+/** Saldo do dia: com turno, trabalhado − jornada; Falta sem turno = −jornada; Licença médica ou Liberado nunca deixam o dia negativo. */
+function saldoDoDia(func, trab, temTurno, tiposOc) {
+  let s = 0;
+  if (temTurno) { s = Math.round(trab - func.jornada_min); if (Math.abs(s) <= TOLERANCIA) s = 0; }
+  else if (tiposOc.includes('falta')) s = -func.jornada_min;
+  if (!tiposOc.includes('falta') && (tiposOc.includes('licenca') || tiposOc.includes('liberado'))) s = Math.max(s, 0);
+  return s;
+}
 function montarTurnos(marcs) {
-  const ord = [...marcs].sort((a, b) => new Date(a.momento) - new Date(b.momento));
+  const ord = marcs.filter((m) => !ehOcorr(m)).sort((a, b) => new Date(a.momento) - new Date(b.momento));
   const segs = [], problemas = [];
   let aberta = null;
   for (const m of ord) {
@@ -476,14 +491,12 @@ function espelho(func, marcsFunc, ajustesFunc, ini, fim) {
   for (let d = ini; d <= fim; d = proxDia(d)) {
     const ts = porDia.get(d) || [];
     const marcsDia = marcsFunc.filter((m) => ts.some((t) => t.segs.some((s) => s.marcs.includes(m))) || (diaLocal(m.momento) === d && !ts.length && problemas.some((p) => p.marc === m)) || (emTurno === m && diaLocal(m.momento) === d));
+    const ocs = marcsFunc.filter((m) => ehOcorr(m) && diaLocal(m.momento) === d);
+    marcsDia.push(...ocs);
     const trab = ts.reduce((a, t) => a + t.trab, 0);
     const noturno = ts.reduce((a, t) => a + t.noturno, 0);
-    let saldo = 0, extra = 0, debito = 0;
-    if (ts.length) {
-      saldo = Math.round(trab - func.jornada_min);
-      if (Math.abs(saldo) <= TOLERANCIA) saldo = 0;
-      extra = Math.max(saldo, 0); debito = Math.max(-saldo, 0);
-    }
+    const saldo = saldoDoDia(func, trab, ts.length > 0, ocs.map((m) => m.tipo));
+    const extra = Math.max(saldo, 0), debito = Math.max(-saldo, 0);
     const alertas = [];
     for (const t of ts) {
       if (is1236(func) ? t.trab > 840 : t.trab > 600) alertas.push({ txt: is1236(func) ? 'passou de 14h' : 'passou de 10h', grave: true });
@@ -492,11 +505,11 @@ function espelho(func, marcsFunc, ajustesFunc, ini, fim) {
     }
     const esc = diaEscalado(func, d);
     if (esc === false && ts.length) alertas.push({ txt: 'trabalhou na folga da escala', grave: true });
-    if (esc === true && !ts.length && d < hojeStr() && !(emTurno && diaLocal(emTurno.momento) === d)) alertas.push({ txt: 'faltou no dia da escala', grave: true });
+    if (esc === true && !ts.length && !ocs.length && d < hojeStr() && !(emTurno && diaLocal(emTurno.momento) === d)) alertas.push({ txt: 'faltou no dia da escala', grave: true });
     for (const p of problemas) if (p.dia === d) alertas.push({ txt: p.txt, grave: true });
     if (emTurno && diaLocal(emTurno.momento) === d) alertas.push({ txt: 'em turno agora', info: true });
     tot.trab += trab; tot.extra += extra; tot.debito += debito; tot.noturno += noturno; tot.saldo += saldo; tot.alertas += alertas.filter((a) => !a.info).length;
-    dias.push({ dia: d, escalado: esc, turnos: ts, marcs: marcsDia.sort((a, b) => new Date(a.momento) - new Date(b.momento)), trab, noturno, extra, debito, saldo, alertas });
+    dias.push({ dia: d, escalado: esc, ocs, turnos: ts, marcs: marcsDia.sort((a, b) => new Date(a.momento) - new Date(b.momento)), trab, noturno, extra, debito, saldo, alertas });
   }
   const ajustes = ajustesFunc.filter((a) => a.data >= ini && a.data <= fim);
   tot.ajustes = ajustes.reduce((a, b) => a + b.minutos, 0);
@@ -508,11 +521,12 @@ function fimDoMes(mes) { const [a, m] = mes.split('-').map(Number); return new D
 /** Saldo acumulado do banco de horas (tudo até hoje). */
 function saldoBanco(func, marcsFunc, ajustesFunc) {
   const { turnos } = montarTurnos(marcsFunc);
-  const porDia = new Map();
-  for (const t of turnos) porDia.set(t.dia, (porDia.get(t.dia) || 0) + t.trab);
+  const porDia = new Map(); const dia = (d) => { if (!porDia.has(d)) porDia.set(d, { trab: 0, turno: false, ocs: [] }); return porDia.get(d); };
+  for (const t of turnos) { const x = dia(t.dia); x.trab += t.trab; x.turno = true; }
+  for (const m of marcsFunc) if (ehOcorr(m) && diaLocal(m.momento) <= hojeStr()) dia(diaLocal(m.momento)).ocs.push(m.tipo);
   let extra = 0, debito = 0;
-  for (const trab of porDia.values()) {
-    let s = Math.round(trab - func.jornada_min); if (Math.abs(s) <= TOLERANCIA) s = 0;
+  for (const x of porDia.values()) {
+    const s = saldoDoDia(func, x.trab, x.turno, x.ocs);
     if (s > 0) extra += s; else debito -= s;
   }
   const aj = ajustesFunc.reduce((a, b) => a + b.minutos, 0);
@@ -755,23 +769,36 @@ function renderListaPonto() {
   const f = funcPorId(id);
   $('#pontoListaTitulo').textContent = f && dia ? `Lançamentos de ${f.nome.split(' ')[0]} em ${dia.split('-').reverse().join('/')}` : 'Lançamentos do dia';
   const ms = f && dia ? marcsDe(id).filter((m) => diaLocal(m.momento) === dia).sort((a, b) => new Date(a.momento) - new Date(b.momento)) : [];
-  $('#pontoLista').innerHTML = ms.length ? ms.map((m) => `<div class="item"><span>${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} às <b>${horaLocal(m.momento)}</b>${m.justificativa ? ' — ' + esc(m.justificativa) : ''}</span> <button type="button" class="btn perigo peq" data-del-ponto="${m.id}">Excluir</button></div>`).join('') : '<p class="vazio">Nada lançado neste dia ainda.</p>';
+  $('#pontoLista').innerHTML = ms.length ? ms.map((m) => `<div class="item"><span>${rotuloTipo(m.tipo)}${m.sem_hora ? ' <b>(sem hora)</b>' : ` às <b>${horaLocal(m.momento)}</b>`}${m.justificativa ? ' — ' + esc(m.justificativa) : ''}</span> <button type="button" class="btn perigo peq" data-del-ponto="${m.id}">Excluir</button></div>`).join('') : '<p class="vazio">Nada lançado neste dia ainda.</p>';
   // sugere o tipo seguinte: depois de uma entrada vem a saída
-  if (ms.length) $('#pontoTipo').value = ms[ms.length - 1].tipo === 'entrada' ? 'saida' : 'entrada';
+  const ultES = ms.filter((m) => !ehOcorr(m)).pop();
+  if (ultES && !ehOcorr({ tipo: $('#pontoTipo').value })) $('#pontoTipo').value = ultES.tipo === 'entrada' ? 'saida' : 'entrada';
   // sem nada lançado e hora em branco: sugere o horário de entrada cadastrado
-  if (f && f.horario_entrada && !ms.length && !$('#pontoHora').value) { $('#pontoTipo').value = 'entrada'; $('#pontoHora').value = f.horario_entrada; }
+  if (f && f.horario_entrada && !ms.length && !$('#pontoHora').value && !$('#pontoSemHora').checked) { $('#pontoTipo').value = 'entrada'; $('#pontoHora').value = f.horario_entrada; }
+}
+function ajustarSemHora() {
+  const sem = $('#pontoSemHora').checked;
+  $('#pontoHora').disabled = sem; $('#pontoHora').required = !sem; if (sem) $('#pontoHora').value = '';
 }
 async function lancarPonto(e) {
   e.preventDefault();
-  const m = { funcionario_id: $('#pontoFunc').value, momento: deLocal($('#pontoData').value, $('#pontoHora').value).toISOString(), tipo: $('#pontoTipo').value, justificativa: $('#pontoObs').value.trim() || 'Lançado da folha de ponto' };
+  const tipo = $('#pontoTipo').value, semHora = $('#pontoSemHora').checked, data = $('#pontoData').value;
+  if (semHora && !OCORR[tipo]) return toast('Entrada e saída precisam de hora. "Sem hora" vale para Falta, Licença médica e Liberado.', true);
+  if (!semHora && !$('#pontoHora').value) return toast('Informe a hora ou marque "Sem hora"', true);
+  const m = { funcionario_id: $('#pontoFunc').value, momento: deLocal(data, semHora ? '12:00' : $('#pontoHora').value).toISOString(), tipo, justificativa: $('#pontoObs').value.trim() || 'Lançado da folha de ponto' };
+  if (semHora) m.sem_hora = true;
   if (!m.funcionario_id) return toast('Escolha o funcionário', true);
-  if (marcsDe(m.funcionario_id).some((x) => new Date(x.momento).getTime() === new Date(m.momento).getTime())) return toast('Já existe um lançamento neste mesmo horário', true);
+  if (OCORR[tipo] && marcsDe(m.funcionario_id).some((x) => x.tipo === tipo && diaLocal(x.momento) === data)) return toast(`Já existe ${OCORR[tipo]} lançada neste dia`, true);
+  if (!OCORR[tipo] && marcsDe(m.funcionario_id).some((x) => !ehOcorr(x) && new Date(x.momento).getTime() === new Date(m.momento).getTime())) return toast('Já existe um lançamento neste mesmo horário', true);
   try {
     await db.novaMarcacao(m); await carregarTudo();
     $('#pontoHora').value = ''; $('#pontoObs').value = '';
     renderListaPonto();
-    toast(`${m.tipo === 'entrada' ? 'Entrada' : 'Saída'} das ${horaLocal(m.momento)} lançada`);
-  } catch (er) { toast(er.message, true); }
+    const lanc = tipo === 'liberado' ? 'lançado' : 'lançada';
+    toast(semHora ? `${rotuloTipo(tipo)} ${lanc} para o dia` : `${rotuloTipo(tipo)} das ${horaLocal(m.momento)} ${lanc}`);
+  } catch (er) {
+    toast(/sem_hora|tipo_check|violates check/i.test(er.message) ? 'Falta rodar no Supabase o script das ocorrências (005). Sem ele, Falta, Licença e Liberado não gravam.' : er.message, true);
+  }
 }
 
 // ── hoje ──
@@ -807,7 +834,7 @@ function renderHoje() {
     <div class="cresce"><b>${esc(f.nome)}</b><br><span style="color:var(--suave);font-size:13px">${esc(f.funcao)} · desde ${horaLocal(desde)}</span></div>
     <span class="num dentro">${fmtMin((Date.now() - new Date(desde)) / 60000)}</span></div>`).join('') : '<p class="vazio">Ninguém no turno agora.</p>';
   const mh = S.marcs.filter((m) => diaLocal(m.momento) === hoje).sort((a, b) => new Date(b.momento) - new Date(a.momento));
-  $('#marcHoje').innerHTML = mh.length ? mh.map((m) => `<div class="item"><span class="num" style="width:52px">${horaLocal(m.momento)}</span><div class="cresce">${esc(funcPorId(m.funcionario_id)?.nome || '—')}</div><span class="${m.tipo === 'entrada' ? 'dentro' : 'ext'}" style="font-weight:700;font-size:13px">${m.tipo === 'entrada' ? 'Entrada' : 'Saída'}${m.origem === 'manual' ? ' (manual)' : ''}</span></div>`).join('') : '<p class="vazio">Nenhuma marcação hoje ainda.</p>';
+  $('#marcHoje').innerHTML = mh.length ? mh.map((m) => `<div class="item"><span class="num" style="width:52px">${m.sem_hora ? '—' : horaLocal(m.momento)}</span><div class="cresce">${esc(funcPorId(m.funcionario_id)?.nome || '—')}</div><span class="${m.tipo === 'entrada' ? 'dentro' : 'ext'}" style="font-weight:700;font-size:13px">${rotuloTipo(m.tipo)}${m.origem === 'manual' ? ' (manual)' : ''}</span></div>`).join('') : '<p class="vazio">Nenhuma marcação hoje ainda.</p>';
 }
 
 // ── espelho ──
@@ -832,12 +859,12 @@ function renderEspelho() {
     <div class="kpi"><small>Saldo do banco hoje</small><div class="v ${b.saldo < 0 ? 'neg' : 'pos'}">${fmtMin(b.saldo, true)}</div><div class="d">${e.tot.alertas} alerta${e.tot.alertas === 1 ? '' : 's'} no mês</div></div>`;
   const linhas = e.dias.slice().reverse().map((d) => {
     const vazio = !d.turnos.length && !d.marcs.length;
-    const marcs = d.marcs.map((m) => `<span class="mk ${m.tipo === 'entrada' ? 'e' : 's'} ${m.origem === 'manual' ? 'man' : ''}" title="${m.tipo === 'entrada' ? 'Entrada' : 'Saída'}${m.justificativa ? ' — ' + esc(m.justificativa) : ''}">${m.tipo === 'entrada' ? '▸' : '◂'} ${horaLocal(m.momento)}${diaLocal(m.momento) !== d.dia ? '<sup>+1</sup>' : ''}<button type="button" data-del-marc="${m.id}" aria-label="Excluir marcação">×</button></span>`).join('');
+    const marcs = d.marcs.map((m) => ehOcorr(m) ? `<span class="mk oc ${m.tipo}" title="${OCORR[m.tipo]}${m.justificativa ? ' — ' + esc(m.justificativa) : ''}">${OCORR[m.tipo]}${m.sem_hora ? '' : ' ' + horaLocal(m.momento)}<button type="button" data-del-marc="${m.id}" aria-label="Excluir lançamento">×</button></span>` : `<span class="mk ${m.tipo === 'entrada' ? 'e' : 's'} ${m.origem === 'manual' ? 'man' : ''}" title="${m.tipo === 'entrada' ? 'Entrada' : 'Saída'}${m.justificativa ? ' — ' + esc(m.justificativa) : ''}">${m.tipo === 'entrada' ? '▸' : '◂'} ${horaLocal(m.momento)}${diaLocal(m.momento) !== d.dia ? '<sup>+1</sup>' : ''}<button type="button" data-del-marc="${m.id}" aria-label="Excluir marcação">×</button></span>`).join('');
     const al = d.alertas.map((a) => `<span class="alerta-tag ${a.grave ? 'grave' : ''}" ${a.info ? 'style="background:var(--mar)"' : ''}>${esc(a.txt)}</span>`).join('');
     return `<tr class="${vazio ? 'folga' : ''}"><td><b>${dataBR(d.dia)}</b> <span style="color:var(--suave)">${diaSemana(d.dia)}</span></td>
       <td>${marcs || (vazio ? 'folga' : '')}</td><td class="n">${d.turnos.length ? fmtMin(d.trab) : '—'}</td><td class="n">${d.noturno ? fmtMin(d.noturno) : '—'}</td>
       <td class="n ext">${d.extra ? fmtMin(d.extra) : '—'}</td><td class="n neg">${d.debito ? fmtMin(-d.debito) : '—'}</td>
-      <td class="n ${d.saldo > 0 ? 'pos' : d.saldo < 0 ? 'neg' : ''}">${d.turnos.length ? fmtMin(d.saldo, true) : '—'}</td><td>${al}</td></tr>`;
+      <td class="n ${d.saldo > 0 ? 'pos' : d.saldo < 0 ? 'neg' : ''}">${d.turnos.length || d.saldo ? fmtMin(d.saldo, true) : '—'}</td><td>${al}</td></tr>`;
   }).join('');
   $('#espTabela').innerHTML = `<thead><tr><th>Dia</th><th>Marcações</th><th class="n">Trabalhado</th><th class="n">Noturno</th><th class="n">Extra (banco)</th><th class="n">Débito</th><th class="n">Saldo do dia</th><th>Alertas</th></tr></thead>
     <tbody>${linhas}<tr class="total"><td colspan="2">Total do mês${e.tot.ajustes ? ` · lançamentos no banco ${fmtMin(e.tot.ajustes, true)}` : ''}</td><td class="n">${fmtMin(e.tot.trab)}</td><td class="n">${fmtMin(e.tot.noturno)}</td><td class="n ext">${fmtMin(e.tot.extra)}</td><td class="n neg">${fmtMin(-e.tot.debito)}</td><td class="n">${fmtMin(e.tot.saldo, true)}</td><td></td></tr></tbody>`;
@@ -846,7 +873,7 @@ function exportarCsv() {
   if (!ultimoEspelho) return;
   const { f, e, mes } = ultimoEspelho; const h = (m) => (m / 60).toFixed(2).replace('.', ',');
   const linhas = [['Funcionário', 'Data', 'Dia', 'Marcações', 'Trabalhado (h)', 'Noturno (h)', 'Extra (h)', 'Débito (h)', 'Saldo (h)', 'Alertas']];
-  for (const d of e.dias) linhas.push([f.nome, dataBR(d.dia), diaSemana(d.dia), d.marcs.map((m) => (m.tipo === 'entrada' ? 'E ' : 'S ') + horaLocal(m.momento)).join(' | '), h(d.trab), h(d.noturno), h(d.extra), h(d.debito), h(d.saldo), d.alertas.map((a) => a.txt).join('; ')]);
+  for (const d of e.dias) linhas.push([f.nome, dataBR(d.dia), diaSemana(d.dia), d.marcs.map((m) => ehOcorr(m) ? OCORR[m.tipo] + (m.sem_hora ? '' : ' ' + horaLocal(m.momento)) : (m.tipo === 'entrada' ? 'E ' : 'S ') + horaLocal(m.momento)).join(' | '), h(d.trab), h(d.noturno), h(d.extra), h(d.debito), h(d.saldo), d.alertas.map((a) => a.txt).join('; ')]);
   linhas.push(['TOTAL', '', '', '', h(e.tot.trab), h(e.tot.noturno), h(e.tot.extra), h(e.tot.debito), h(e.tot.saldo), '']);
   const csv = '﻿' + linhas.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -939,6 +966,8 @@ function abrirAjuste(id) {
 function ligarEventos() {
   $('#abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-mod]'); if (b) showModule(b.dataset.mod); });
   $('#formPonto').addEventListener('submit', lancarPonto);
+  $('#pontoTipo').addEventListener('change', () => { $('#pontoSemHora').checked = !!OCORR[$('#pontoTipo').value]; ajustarSemHora(); });
+  $('#pontoSemHora').addEventListener('change', ajustarSemHora);
   $('#pontoFunc').addEventListener('change', renderListaPonto); $('#pontoData').addEventListener('change', renderListaPonto);
   $('#pontoLista').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-del-ponto]'); if (!b) return;
