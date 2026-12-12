@@ -221,8 +221,8 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
           <div class="grade">
             <label class="campo">Funcionário<select id="pontoFunc" required></select></label>
             <div class="linha-ponto">
-              <label class="campo">Data<input type="date" id="pontoData" required></label>
-              <label class="campo">Hora<input type="time" id="pontoHora" required></label>
+              <label class="campo">Data<input type="text" id="pontoData" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required></label>
+              <label class="campo">Hora<input type="text" id="pontoHora" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" required></label>
               <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="falta">Falta</option><option value="licenca">Licença médica</option><option value="liberado">Liberado</option><option value="intervalo">Intervalo</option></select></label>
               <label class="chk chk-semhora"><input type="checkbox" id="pontoSemHora"> Sem hora</label>
             </div>
@@ -394,6 +394,32 @@ const diaSemana = (s) => DIAS[new Date(s + 'T12:00:00Z').getUTCDay()];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now() + Math.random().toString(16).slice(2));
 const $ = (s) => document.querySelector(s);
+
+// Campos digitáveis com máscara: mostram dd/mm/aaaa e hh:mm, mas .value continua AAAA-MM-DD e HH:MM
+function campoDigitavel(el, tipo) {
+  const nat = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const ler = () => {
+    const t = nat.get.call(el);
+    if (tipo === 'data') {
+      const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (!m) return '';
+      const d = new Date(`${m[3]}-${m[2]}-${m[1]}T12:00:00Z`);
+      return d.getUTCDate() === +m[1] && d.getUTCMonth() + 1 === +m[2] ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    }
+    const m = t.match(/^(\d{2}):(\d{2})$/); return m && +m[1] < 24 && +m[2] < 60 ? t : '';
+  };
+  Object.defineProperty(el, 'value', {
+    get: ler,
+    set(v) { nat.set.call(el, tipo === 'data' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v || ''); validar(); },
+  });
+  const validar = () => el.setCustomValidity(nat.get.call(el) && !ler() ? (tipo === 'data' ? 'Data inválida (dd/mm/aaaa)' : 'Hora inválida (hh:mm)') : '');
+  el.addEventListener('input', () => {
+    const d = nat.get.call(el).replace(/\D/g, '').slice(0, tipo === 'data' ? 8 : 4);
+    const out = tipo === 'data' ? [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter((x, i) => x || i === 0 && d).join('/') : [d.slice(0, 2), d.slice(2)].filter(Boolean).join(':');
+    nat.set.call(el, out); validar();
+    if (ler()) el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+campoDigitavel($('#pontoData'), 'data'); campoDigitavel($('#pontoHora'), 'hora');
 const CORES = ['#ff7a59', '#46d1bd', '#e8d9b8', '#ffcc4d', '#9bb8ff', '#f59bd0', '#b5e86b'];
 const corDe = (id) => CORES[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % CORES.length];
 const iniciais = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
