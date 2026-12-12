@@ -167,6 +167,10 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
 .ferramentas{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
 
 /* login */
+.senha-wrap{position:relative;display:block}
+.senha-wrap input{width:100%;box-sizing:border-box;padding-right:84px}
+.ver-senha{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:var(--suave);font-size:12.5px;font-weight:700;cursor:pointer;padding:6px 10px;border-radius:8px}
+.ver-senha:hover{color:var(--texto)}
 .login{max-width:420px;margin:6vh auto}
 .toast-area{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(520px,92vw)}
 .toast{pointer-events:auto;background:var(--areia);color:#1a1410;padding:12px 18px;border-radius:14px;font-weight:700;box-shadow:0 18px 40px -16px #000;animation:entra .3s;text-align:center}
@@ -185,7 +189,24 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   .marca small{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.imp-titulo{display:none;font-weight:700;margin:0 0 8px}
+#escalaDiaWrap{display:none}
+.tag-desl{font-size:11px;color:var(--alerta);font-weight:700;margin-left:6px}
 @media print{header.topo,nav,.ferramentas,.btn,.insight{display:none!important}body{background:#fff;color:#000}td,th{color:#000;background:#fff}}
+@media print{
+  body[data-imp="mes"] #escalaDiaWrap,body[data-imp="dia"] #escalaMesWrap,body[data-imp="dia"] #escTituloMes{display:none!important}
+  body[data-imp="dia"] #escalaDiaWrap{display:block!important}
+  body[data-imp="mes"] #escTituloMes,body[data-imp="dia"] #escTituloDia{display:block!important;font-size:16px;color:#000}
+  #mod-escala h1.titulo,#mod-escala p.sub,#mod-escala .legal{color:#000}
+  #mod-escala p.sub{display:none}#mod-escala h1.titulo{font-size:22px;margin:0 0 8px}
+  #mod-escala table{font-size:8px;table-layout:fixed;width:100%}#mod-escala td,#mod-escala th{padding:3px 1px;border:1px solid #999;position:static;letter-spacing:0;overflow:hidden}
+  #escalaTabela th:first-child,#escalaTabela td:first-child{width:92px;padding-left:4px;white-space:normal}
+  #escalaTabela td.n,#escalaTabela th.n{text-align:center;font-size:7.5px}
+  #escalaDiaTabela{font-size:11px!important}
+  #mod-escala .dentro,#mod-escala .fora,#mod-escala .tag-desl{color:#000;background:none}
+  #mod-escala .tabela-wrap{border:0;overflow:visible}
+}
+@page{size:A4 landscape;margin:10mm}
 </style>
 </head>
 <body>
@@ -242,7 +263,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
       <p class="sub" style="margin-bottom:16px">Entre com o e-mail e a senha do gerente para abrir o sistema e lançar os horários da folha de ponto. Quem ainda não tem acesso pode solicitar: o gerente recebe o pedido na aba Equipe e autoriza. O primeiro acesso criado vira o gerente do sistema.</p>
       <form id="formLogin" class="grade">
         <label class="campo">E-mail<input type="email" id="loginEmail" required autocomplete="username"></label>
-        <label class="campo">Senha<input type="password" id="loginSenha" required minlength="6" autocomplete="current-password"></label>
+        <label class="campo">Senha<span class="senha-wrap"><input type="password" id="loginSenha" required minlength="6" autocomplete="current-password"><button type="button" class="ver-senha" id="btnVerSenha" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></span></label>
         <div class="linha-form"><button class="btn prim" type="submit">Entrar</button><button class="btn sec" type="button" id="btnCriarAcesso">Solicitar acesso</button></div>
         <div class="msg-erro" id="loginErro" style="text-align:left"></div>
       </form>
@@ -280,9 +301,17 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <!-- ESCALA -->
   <section class="modulo" id="mod-escala">
     <h1 class="titulo">Escala <em>de trabalho</em></h1>
-    <p class="sub">Próximos 14 dias. Quem está na escala 12x36 trabalha 12 horas e folga 36: dia sim, dia não. Para mudar, edite o funcionário na aba Equipe.</p>
-    <div class="tabela-wrap"><table id="escalaTabela"></table></div>
-    <p class="legal">Escala 12x36 por acordo individual escrito ou convenção coletiva (CLT art. 59-A): a remuneração mensal já paga os descansos e feriados, e o intervalo para repouso e alimentação deve ser dado ou indenizado. Aqui o extra só conta acima de 12h no dia, e o alerta de excesso dispara acima de 14h.</p>
+    <p class="sub">Escala do mês inteiro. Quem está na escala 12x36 trabalha 12 horas e folga 36: dia sim, dia não. Para mudar, edite o funcionário na aba Equipe. Funcionário desativado continua aparecendo nos dias em que trabalhou.</p>
+    <div class="ferramentas">
+      <label class="campo">Mês<input type="month" id="escMes"></label>
+      <label class="campo">Dia<input type="date" id="escDia"></label>
+      <button class="btn prim" id="btnImprimirMes">Imprimir escala do mês</button>
+      <button class="btn sec" id="btnImprimirDia">Imprimir escala do dia</button>
+    </div>
+    <div class="imp-titulo" id="escTituloMes"></div>
+    <div class="tabela-wrap" id="escalaMesWrap"><table id="escalaTabela"></table></div>
+    <div id="escalaDiaWrap"><div class="imp-titulo" id="escTituloDia"></div><div class="tabela-wrap"><table id="escalaDiaTabela"></table></div></div>
+    <p class="legal">Escala 12x36 por acordo individual escrito ou convenção coletiva (CLT art. 59-A): a remuneração mensal já paga os descansos e feriados, e o intervalo para repouso e alimentação deve ser dado ou indenizado. Aqui o extra só conta acima de 12h no dia, e o alerta de excesso dispara acima de 14h. Horário em destaque = dia com entrada lançada no ponto; "desligado" = funcionário desativado, mostrado só nos dias em que trabalhou.</p>
   </section>
 
   <!-- BANCO -->
@@ -944,17 +973,52 @@ function renderBanco() {
 }
 
 // ── escala ──
-function renderEscala() {
-  const hoje = hojeStr(), dias = Array.from({ length: 14 }, (_, i) => proxDiaN(hoje, i));
-  const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-  const cab = dias.map((d) => { const dt = new Date(d + 'T12:00:00Z'); return `<th class="n">${SEM[dt.getUTCDay()]}<br>${d.slice(8)}/${d.slice(5, 7)}${d === hoje ? '<br><span class="dentro">hoje</span>' : ''}</th>`; }).join('');
-  const lista = S.funcs.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
-  $('#escalaTabela').innerHTML = `<thead><tr><th>Funcionário</th>${cab}</tr></thead><tbody>` + (lista.length ? lista.map((f) => {
-    const cel = dias.map((d) => { const e = diaEscalado(f, d); return e === null ? '<td class="n">—</td>' : e ? `<td class="n"><span class="dentro">${f.horario_entrada || (is1236(f) ? '12h' : 'trab.')}</span></td>` : '<td class="n"><span class="fora">folga</span></td>'; }).join('');
-    const rot = f.equipe && EQUIPES[f.equipe] ? `Equipe ${f.equipe}` : is1236(f) ? 'Escala 12x36' : f.equipe ? `Equipe ${f.equipe} (sem data inicial)` : 'Escala comum';
-    return `<tr><td><b>${esc(f.nome)}</b><br><small>${rot}${f.horario_entrada ? ' · entra às ' + f.horario_entrada : ''}</small></td>${cel}</tr>`;
-  }).join('') : '<tr><td colspan="15" class="vazio">Nenhum funcionário ainda.</td></tr>') + '</tbody>';
+/** Entradas reais (não ocorrências) do funcionário num dia, em ordem. */
+function entradasDoDia(id, dia) { return marcsDe(id).filter((m) => m.tipo === 'entrada' && diaLocal(m.momento) === dia).sort((x, y) => new Date(x.momento) - new Date(y.momento)); }
+/** Quem aparece na escala de um período: os ativos + os desativados que trabalharam em algum dia dele. */
+function funcsDaEscala(ini, fim) {
+  return S.funcs.filter((f) => f.ativo || marcsDe(f.id).some((m) => m.tipo === 'entrada' && diaLocal(m.momento) >= ini && diaLocal(m.momento) <= fim)).sort((a, b) => a.nome.localeCompare(b.nome));
 }
+function celulaEscala(f, d) {
+  const ent = entradasDoDia(f.id, d);
+  if (ent.length) return `<td class="n"><span class="dentro">${horaLocal(ent[0].momento)}</span></td>`;
+  if (!f.ativo) return '<td class="n">—</td>'; // desativado: só os dias em que trabalhou
+  const e = diaEscalado(f, d);
+  return e === null ? '<td class="n">—</td>' : e ? `<td class="n"><span class="dentro">${f.horario_entrada || (is1236(f) ? '12h' : 'trab.')}</span></td>` : '<td class="n"><span class="fora">folga</span></td>';
+}
+function rotuloEscala(f) {
+  const rot = f.equipe && EQUIPES[f.equipe] ? `Equipe ${f.equipe}` : is1236(f) ? 'Escala 12x36' : f.equipe ? `Equipe ${f.equipe} (sem data inicial)` : 'Escala comum';
+  return `${rot}${f.horario_entrada ? ' · entra às ' + f.horario_entrada : ''}`;
+}
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function renderEscala() {
+  const hoje = hojeStr();
+  if (!$('#escMes').value) $('#escMes').value = hoje.slice(0, 7);
+  if (!$('#escDia').value) $('#escDia').value = hoje;
+  const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  // mês
+  const mes = $('#escMes').value, [ano, mm] = mes.split('-').map(Number);
+  const nDias = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
+  const dias = Array.from({ length: nDias }, (_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`);
+  const cab = dias.map((d) => { const dt = new Date(d + 'T12:00:00Z'); return `<th class="n">${SEM[dt.getUTCDay()]}<br>${d.slice(8)}${d === hoje ? '<br><span class="dentro">hoje</span>' : ''}</th>`; }).join('');
+  const lista = funcsDaEscala(dias[0], dias[nDias - 1]);
+  $('#escTituloMes').textContent = `Escala de ${MESES[mm - 1]} de ${ano} — Ponto Recreio Carioca`;
+  $('#escalaTabela').innerHTML = `<thead><tr><th>Funcionário</th>${cab}</tr></thead><tbody>` + (lista.length ? lista.map((f) =>
+    `<tr><td><b>${esc(f.nome)}</b>${f.ativo ? '' : '<span class="tag-desl">desligado</span>'}<br><small>${esc(rotuloEscala(f))}</small></td>${dias.map((d) => celulaEscala(f, d)).join('')}</tr>`).join('') : `<tr><td colspan="${nDias + 1}" class="vazio">Nenhum funcionário ainda.</td></tr>`) + '</tbody>';
+  // dia
+  const dia = $('#escDia').value, dt = new Date(dia + 'T12:00:00Z');
+  const ld = funcsDaEscala(dia, dia);
+  $('#escTituloDia').textContent = `Escala de ${SEM[dt.getUTCDay()]}, ${dia.slice(8)}/${dia.slice(5, 7)}/${dia.slice(0, 4)} — Ponto Recreio Carioca`;
+  $('#escalaDiaTabela').innerHTML = '<thead><tr><th>Funcionário</th><th>Função</th><th>Equipe / escala</th><th class="n">Situação no dia</th></tr></thead><tbody>' + (ld.length ? ld.map((f) => {
+    const ent = entradasDoDia(f.id, dia); let sit;
+    if (ent.length) sit = `<span class="dentro">trabalhou · entrou ${horaLocal(ent[0].momento)}</span>`;
+    else if (!f.ativo) sit = '—';
+    else { const e = diaEscalado(f, dia); sit = e === null ? '—' : e ? `<span class="dentro">escalado${f.horario_entrada ? ' · ' + f.horario_entrada : ''}</span>` : '<span class="fora">folga</span>'; }
+    return `<tr><td><b>${esc(f.nome)}</b>${f.ativo ? '' : '<span class="tag-desl">desligado</span>'}</td><td>${esc(f.funcao)}</td><td>${esc(rotuloEscala(f))}</td><td class="n">${sit}</td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="vazio">Nenhum funcionário ainda.</td></tr>') + '</tbody>';
+}
+function imprimirEscala(modo) { renderEscala(); document.body.dataset.imp = modo; window.print(); }
+window.addEventListener('afterprint', () => { delete document.body.dataset.imp; });
 
 // ── equipe ──
 function renderEquipe() {
@@ -1024,6 +1088,10 @@ function ligarEventos() {
   $('#btnNovaMarc').addEventListener('click', abrirMarcacao);
   $('#btnCsv').addEventListener('click', exportarCsv);
   $('#btnImprimir').addEventListener('click', () => window.print());
+  $('#escMes').addEventListener('change', renderEscala); $('#escDia').addEventListener('change', renderEscala);
+  $('#btnImprimirMes').addEventListener('click', () => imprimirEscala('mes'));
+  $('#btnImprimirDia').addEventListener('click', () => imprimirEscala('dia'));
+  $('#btnVerSenha').addEventListener('click', () => { const i = $('#loginSenha'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; const b = $('#btnVerSenha'); b.textContent = ver ? 'Ocultar' : 'Mostrar'; b.setAttribute('aria-pressed', String(ver)); b.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha'); });
   $('#btnNovoAjuste').addEventListener('click', () => abrirAjuste());
   $('#ajFunc').addEventListener('change', () => { const f = funcPorId($('#ajFunc').value); if (f) $('#ajHoras').value = minParaHhmm(f.jornada_min); });
   $('#insight').addEventListener('click', (e) => { const b = e.target.closest('#btnInsightFolga'); if (b) abrirAjuste(b.dataset.id); });
