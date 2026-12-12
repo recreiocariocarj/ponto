@@ -223,7 +223,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
             <div class="linha-ponto">
               <label class="campo">Data<input type="date" id="pontoData" required></label>
               <label class="campo">Hora<input type="time" id="pontoHora" required></label>
-              <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="falta">Falta</option><option value="licenca">Licença médica</option><option value="liberado">Liberado</option></select></label>
+              <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="falta">Falta</option><option value="licenca">Licença médica</option><option value="liberado">Liberado</option><option value="intervalo">Intervalo</option></select></label>
               <label class="chk chk-semhora"><input type="checkbox" id="pontoSemHora"> Sem hora</label>
             </div>
             <label class="campo">Observação (opcional)<input id="pontoObs" maxlength="140" placeholder="Ex.: conforme folha de ponto"></label>
@@ -426,7 +426,9 @@ function minutosNoturnos(ini, fim) {
 
 /** Monta os turnos de UM funcionário a partir das marcações (vira a meia-noite sem problema: o turno pertence ao dia da entrada). */
 // Ocorrências do dia (não são entrada/saída). Só a Falta gera horas negativas.
-const OCORR = { falta: 'Falta', licenca: 'Licença médica', liberado: 'Liberado' };
+const OCORR = { falta: 'Falta', licenca: 'Licença médica', liberado: 'Liberado', intervalo: 'Intervalo' };
+// Ocorrências que valem o dia inteiro (aceitam "Sem hora", uma por dia). Intervalo é só registro com hora: não muda o saldo.
+const DIA_INTEIRO = { falta: 1, licenca: 1, liberado: 1 };
 const ehOcorr = (m) => !!OCORR[m.tipo];
 const rotuloTipo = (t) => OCORR[t] || (t === 'entrada' ? 'Entrada' : 'Saída');
 /** Saldo do dia: com turno, trabalhado − jornada; Falta sem turno = −jornada; Licença médica ou Liberado nunca deixam o dia negativo. */
@@ -510,7 +512,7 @@ function espelho(func, marcsFunc, ajustesFunc, ini, fim) {
     }
     const esc = diaEscalado(func, d);
     if (esc === false && ts.length) alertas.push({ txt: 'trabalhou na folga da escala', grave: true });
-    if (esc === true && !ts.length && !ocs.length && d < hojeStr() && !(emTurno && diaLocal(emTurno.momento) === d)) alertas.push({ txt: 'faltou no dia da escala', grave: true });
+    if (esc === true && !ts.length && !ocs.some((m) => DIA_INTEIRO[m.tipo]) && d < hojeStr() && !(emTurno && diaLocal(emTurno.momento) === d)) alertas.push({ txt: 'faltou no dia da escala', grave: true });
     for (const p of problemas) if (p.dia === d) alertas.push({ txt: p.txt, grave: true });
     if (emTurno && diaLocal(emTurno.momento) === d) alertas.push({ txt: 'em turno agora', info: true });
     tot.trab += trab; tot.extra += extra; tot.debito += debito; tot.noturno += noturno; tot.saldo += saldo; tot.alertas += alertas.filter((a) => !a.info).length;
@@ -788,13 +790,13 @@ function ajustarSemHora() {
 async function lancarPonto(e) {
   e.preventDefault();
   const tipo = $('#pontoTipo').value, semHora = $('#pontoSemHora').checked, data = $('#pontoData').value;
-  if (semHora && !OCORR[tipo]) return toast('Entrada e saída precisam de hora. "Sem hora" vale para Falta, Licença médica e Liberado.', true);
+  if (semHora && !DIA_INTEIRO[tipo]) return toast('Entrada, saída e intervalo precisam de hora. "Sem hora" vale para Falta, Licença médica e Liberado.', true);
   if (!semHora && !$('#pontoHora').value) return toast('Informe a hora ou marque "Sem hora"', true);
   const m = { funcionario_id: $('#pontoFunc').value, momento: deLocal(data, semHora ? '12:00' : $('#pontoHora').value).toISOString(), tipo, justificativa: $('#pontoObs').value.trim() || 'Lançado da folha de ponto' };
   if (semHora) m.sem_hora = true;
   if (!m.funcionario_id) return toast('Escolha o funcionário', true);
-  if (OCORR[tipo] && marcsDe(m.funcionario_id).some((x) => x.tipo === tipo && diaLocal(x.momento) === data)) return toast(`Já existe ${OCORR[tipo]} lançada neste dia`, true);
-  if (!OCORR[tipo] && marcsDe(m.funcionario_id).some((x) => !ehOcorr(x) && new Date(x.momento).getTime() === new Date(m.momento).getTime())) return toast('Já existe um lançamento neste mesmo horário', true);
+  if (DIA_INTEIRO[tipo] && marcsDe(m.funcionario_id).some((x) => x.tipo === tipo && diaLocal(x.momento) === data)) return toast(`Já existe ${OCORR[tipo]} lançada neste dia`, true);
+  if (!DIA_INTEIRO[tipo] && marcsDe(m.funcionario_id).some((x) => (tipo === 'intervalo' ? x.tipo === 'intervalo' : !ehOcorr(x)) && new Date(x.momento).getTime() === new Date(m.momento).getTime())) return toast('Já existe um lançamento neste mesmo horário', true);
   try {
     await db.novaMarcacao(m); await carregarTudo();
     $('#pontoHora').value = ''; $('#pontoObs').value = '';
@@ -802,7 +804,7 @@ async function lancarPonto(e) {
     const lanc = tipo === 'liberado' ? 'lançado' : 'lançada';
     toast(semHora ? `${rotuloTipo(tipo)} ${lanc} para o dia` : `${rotuloTipo(tipo)} das ${horaLocal(m.momento)} ${lanc}`);
   } catch (er) {
-    toast(/sem_hora|tipo_check|violates check/i.test(er.message) ? 'Falta rodar no Supabase o script das ocorrências (005). Sem ele, Falta, Licença e Liberado não gravam.' : er.message, true);
+    toast(/sem_hora|tipo_check|violates check/i.test(er.message) ? 'Falta rodar no Supabase o script das ocorrências (005). Sem ele, Falta, Licença, Liberado e Intervalo não gravam.' : er.message, true);
   }
 }
 
@@ -971,7 +973,7 @@ function abrirAjuste(id) {
 function ligarEventos() {
   $('#abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-mod]'); if (b) showModule(b.dataset.mod); });
   $('#formPonto').addEventListener('submit', lancarPonto);
-  $('#pontoTipo').addEventListener('change', () => { $('#pontoSemHora').checked = !!OCORR[$('#pontoTipo').value]; ajustarSemHora(); });
+  $('#pontoTipo').addEventListener('change', () => { $('#pontoSemHora').checked = !!DIA_INTEIRO[$('#pontoTipo').value]; ajustarSemHora(); });
   $('#pontoSemHora').addEventListener('change', ajustarSemHora);
   $('#pontoFunc').addEventListener('change', renderListaPonto); $('#pontoData').addEventListener('change', renderListaPonto);
   $('#pontoLista').addEventListener('click', async (e) => {
