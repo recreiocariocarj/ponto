@@ -73,6 +73,10 @@ label.campo{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:va
 .campo input:focus,.campo select:focus,.campo textarea:focus{outline:2px solid var(--coral);outline-offset:1px}
 .linha-form{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .linha-form>.campo{flex:1 1 150px}
+.linha-ponto{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;align-items:start}
+.linha-ponto .campo input,.linha-ponto .campo select{height:44px;box-sizing:border-box;width:100%}
+.linha-ponto .chk-semhora{grid-column:2;grid-row:2;margin-top:0}
+@media(max-width:560px){.linha-ponto{grid-template-columns:1fr}.linha-ponto .chk-semhora{grid-column:auto;grid-row:auto}}
 .aviso-demo[hidden]{display:none}
 body.trancado #abas{display:none}
 .aviso-demo{display:flex;gap:12px;align-items:flex-start;border:1px dashed rgba(255,204,77,.45);color:#f3e2b0;background:rgba(255,204,77,.06);border-radius:var(--r2);padding:12px 14px;margin-bottom:18px;font-size:14px}
@@ -216,10 +220,11 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
         <form class="cartao" id="formPonto">
           <div class="grade">
             <label class="campo">Funcionário<select id="pontoFunc" required></select></label>
-            <div class="linha-form">
+            <div class="linha-ponto">
               <label class="campo">Data<input type="date" id="pontoData" required></label>
-              <label class="campo">Hora<input type="time" id="pontoHora" required><span class="chk"><input type="checkbox" id="pontoSemHora"> Sem hora</span></label>
+              <label class="campo">Hora<input type="time" id="pontoHora" required></label>
               <label class="campo">Tipo<select id="pontoTipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="falta">Falta</option><option value="licenca">Licença médica</option><option value="liberado">Liberado</option></select></label>
+              <label class="chk chk-semhora"><input type="checkbox" id="pontoSemHora"> Sem hora</label>
             </div>
             <label class="campo">Observação (opcional)<input id="pontoObs" maxlength="140" placeholder="Ex.: conforme folha de ponto"></label>
             <button class="btn prim" type="submit" id="btnLancarPonto">Lançar ponto</button>
