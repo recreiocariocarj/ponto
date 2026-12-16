@@ -1056,15 +1056,15 @@ function montarFolha(f, mes) {
   const linhas = Array.from({ length: nDias }, (_, i) => {
     const d = `${mes}-${String(i + 1).padStart(2, '0')}`, dow = new Date(d + 'T12:00:00Z').getUTCDay();
     const folga = diaEscalado(f, d) === false;
-    return `<tr class="${folga || dow === 0 ? 'apagada' : ''}"><td>${d.slice(8)} ${SEM[dow]}</td><td>${folga ? 'FOLGA' : ''}</td><td></td><td></td><td></td><td></td></tr>`;
+    return `<tr class="${folga || dow === 0 ? 'apagada' : ''}"><td>${d.slice(8)} ${SEM[dow]}</td><td>${folga ? 'FOLGA' : ''}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
   }).join('');
   return `<section class="folha">
     <h2>Folha de ponto — ${MESES[mm - 1]} de ${ano}</h2>
     <div class="empresa">Recreio Carioca Bar e Lounge LTDA &nbsp;·&nbsp; CNPJ: 44.564.343/0001-54</div>
     <div class="dados"><div>Funcionário: <b>${esc(f.nome)}</b></div><div>Função: <b>${esc(f.funcao || '—')}</b></div>
       <div>Escala: <b>${esc(rotuloEscala(f))}</b></div><div>Jornada por dia: <b>${fmtMin(f.jornada_min)}</b></div></div>
-    <table><colgroup><col style="width:11%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:41%"></colgroup>
-      <thead><tr><th>Dia</th><th>Entrada</th><th>Início do intervalo</th><th>Fim do intervalo</th><th>Saída</th><th>Assinatura do funcionário</th></tr></thead><tbody>${linhas}</tbody></table>
+    <table><colgroup><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:31%"></colgroup>
+      <thead><tr><th>Dia</th><th>Entrada</th><th>Início 1º intervalo</th><th>Fim 1º intervalo</th><th>Início 2º intervalo</th><th>Fim 2º intervalo</th><th>Saída</th><th>Assinatura do funcionário</th></tr></thead><tbody>${linhas}</tbody></table>
     <p class="termo">Declaro que os horários anotados acima correspondem aos que efetivamente trabalhei.</p>
     <div class="assinaturas"><span>Assinatura do funcionário</span><span>Assinatura do gerente</span></div>
   </section>`;
