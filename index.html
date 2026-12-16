@@ -205,6 +205,26 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   #mod-escala .tabela-wrap{border:0;overflow:visible}
 }
 @page{size:A4 landscape;margin:10mm}
+/* folha de ponto para assinatura: só existe na impressão */
+#folhaImp{display:none}
+@media print{
+  body[data-imp="folha"]{margin:0;padding:0;background:#fff;min-height:0}
+  body[data-imp="folha"]::before,body[data-imp="folha"]::after{display:none!important}
+  body[data-imp="folha"]>:not(#folhaImp){display:none!important}
+  body[data-imp="folha"] #folhaImp{display:block;color:#000;font-family:Arial,Helvetica,sans-serif}
+  .folha{break-after:page;page-break-after:always}
+  .folha:last-child{break-after:auto;page-break-after:auto}
+  .folha h2{font-size:15px;margin:0;text-align:center;text-transform:uppercase;color:#000}
+  .folha .empresa{text-align:center;font-size:11px;margin:2px 0 8px}
+  .folha .dados{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;font-size:11px;margin-bottom:8px}
+  .folha table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5px}
+  .folha th,.folha td{border:1px solid #444;padding:0 4px;height:6.3mm;text-align:center;color:#000;background:#fff;letter-spacing:0;text-transform:none;position:static;white-space:normal;line-height:1.15}
+  .folha th{font-size:10px;font-weight:700;background:#e8e8e8}
+  .folha tr.apagada td{background:#eee}
+  .folha .termo{font-size:10px;margin:8px 0 0}
+  .folha .assinaturas{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:12mm;font-size:11px;text-align:center}
+  .folha .assinaturas span{border-top:1px solid #000;padding-top:3px}
+}
 </style>
 </head>
 <body>
@@ -329,6 +349,15 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   <section class="modulo" id="mod-equipe">
     <h1 class="titulo">A <em>equipe</em></h1>
     <p class="sub">Cadastre cada funcionário com a jornada diária. Os horários são lançados pelo gerente na aba Ponto.</p>
+    <div class="cartao" id="cardFolha" style="margin-bottom:18px">
+      <h2>Folha de ponto para assinatura</h2>
+      <p class="legal" style="margin:0 0 10px">Uma página por funcionário, com uma linha para cada dia do mês: horários em branco para preencher à mão e campo de assinatura. Os dias de folga das equipes já saem marcados.</p>
+      <div class="linha-form">
+        <label class="campo" style="flex:0 1 190px">Mês<input type="month" id="folhaMes"></label>
+        <label class="campo" style="flex:1 1 220px">Funcionário<select id="folhaFunc"></select></label>
+        <button class="btn prim" type="button" id="btnImprimirFolha">Imprimir folha de ponto</button>
+      </div>
+    </div>
     <form class="cartao" id="formEquipes" style="margin-bottom:18px">
       <h2>Datas iniciais das equipes</h2>
       <p class="legal" style="margin:0 0 10px">Cada equipe trabalha dia sim, dia não, a partir do primeiro dia de trabalho informado aqui. Para as duas se alternarem, ponha datas em dias seguidos.</p>
@@ -396,6 +425,7 @@ tr.total td{background:#0d191b;font-weight:700;border-top:2px solid var(--linha)
   </div>
 </form></div>
 
+<div id="folhaImp" aria-hidden="true"></div>
 <div class="toast-area" id="toasts" aria-live="polite"></div>
 
 <script type="module">
@@ -1016,10 +1046,52 @@ function renderEscala() {
   }).join('') : '<tr><td colspan="4" class="vazio">Nenhum funcionário ainda.</td></tr>') + '</tbody>';
 }
 function imprimirEscala(modo) { renderEscala(); document.body.dataset.imp = modo; window.print(); }
-window.addEventListener('afterprint', () => { delete document.body.dataset.imp; });
+window.addEventListener('afterprint', () => { delete document.body.dataset.imp; $('#paginaFolha')?.remove(); });
+
+// ── folha de ponto para assinatura ──
+function montarFolha(f, mes) {
+  const [ano, mm] = mes.split('-').map(Number);
+  const nDias = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
+  const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const linhas = Array.from({ length: nDias }, (_, i) => {
+    const d = `${mes}-${String(i + 1).padStart(2, '0')}`, dow = new Date(d + 'T12:00:00Z').getUTCDay();
+    const folga = diaEscalado(f, d) === false;
+    return `<tr class="${folga || dow === 0 ? 'apagada' : ''}"><td>${d.slice(8)} ${SEM[dow]}</td><td>${folga ? 'FOLGA' : ''}</td><td></td><td></td><td></td><td></td></tr>`;
+  }).join('');
+  return `<section class="folha">
+    <h2>Folha de ponto — ${MESES[mm - 1]} de ${ano}</h2>
+    <div class="empresa">Recreio Carioca Bar e Lounge LTDA &nbsp;·&nbsp; CNPJ: 44.564.343/0001-54</div>
+    <div class="dados"><div>Funcionário: <b>${esc(f.nome)}</b></div><div>Função: <b>${esc(f.funcao || '—')}</b></div>
+      <div>Escala: <b>${esc(rotuloEscala(f))}</b></div><div>Jornada por dia: <b>${fmtMin(f.jornada_min)}</b></div></div>
+    <table><colgroup><col style="width:11%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:41%"></colgroup>
+      <thead><tr><th>Dia</th><th>Entrada</th><th>Início do intervalo</th><th>Fim do intervalo</th><th>Saída</th><th>Assinatura do funcionário</th></tr></thead><tbody>${linhas}</tbody></table>
+    <p class="termo">Declaro que os horários anotados acima correspondem aos que efetivamente trabalhei.</p>
+    <div class="assinaturas"><span>Assinatura do funcionário</span><span>Assinatura do gerente</span></div>
+  </section>`;
+}
+function renderFolha() {
+  if (!$('#folhaMes').value) $('#folhaMes').value = mesAtual();
+  const sel = $('#folhaFunc'), atual = sel.value;
+  const ativos = S.funcs.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
+  sel.innerHTML = '<option value="">Todos os ativos</option>' + ativos.map((f) => `<option value="${f.id}">${esc(f.nome)}</option>`).join('');
+  if (ativos.some((f) => f.id === atual)) sel.value = atual;
+  $('#btnImprimirFolha').disabled = !ativos.length;
+}
+function imprimirFolha() {
+  const mes = $('#folhaMes').value, id = $('#folhaFunc').value;
+  if (!mes) return toast('Escolha o mês da folha', true);
+  const lista = S.funcs.filter((f) => f.ativo && (!id || f.id === id)).sort((a, b) => a.nome.localeCompare(b.nome));
+  if (!lista.length) return toast('Nenhum funcionário ativo para imprimir', true);
+  $('#folhaImp').innerHTML = lista.map((f) => montarFolha(f, mes)).join('');
+  // a folha sai em retrato; o resto do app imprime em paisagem
+  const pagina = document.createElement('style'); pagina.id = 'paginaFolha'; pagina.textContent = '@page{size:A4 portrait;margin:10mm}';
+  document.head.appendChild(pagina);
+  document.body.dataset.imp = 'folha'; window.print();
+}
 
 // ── equipe ──
 function renderEquipe() {
+  renderFolha();
   $('#equipeTabela').innerHTML = `<thead><tr><th>Nome</th><th>Função</th><th>Equipe</th><th>Entrada</th><th>Escala</th><th class="n">Jornada/dia</th><th class="n">Saldo do banco</th><th>Situação</th><th></th></tr></thead><tbody>` +
     (S.funcs.length ? S.funcs.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => {
       const b = saldoBanco(f, marcsDe(f.id), ajustesDe(f.id));
@@ -1089,6 +1161,7 @@ function ligarEventos() {
   $('#escMes').addEventListener('change', renderEscala); $('#escDia').addEventListener('change', renderEscala);
   $('#btnImprimirMes').addEventListener('click', () => imprimirEscala('mes'));
   $('#btnImprimirDia').addEventListener('click', () => imprimirEscala('dia'));
+  $('#btnImprimirFolha').addEventListener('click', imprimirFolha);
   $('#btnVerSenha').addEventListener('click', () => { const i = $('#loginSenha'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; const b = $('#btnVerSenha'); b.textContent = ver ? 'Ocultar' : 'Mostrar'; b.setAttribute('aria-pressed', String(ver)); b.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha'); });
   $('#btnNovoAjuste').addEventListener('click', () => abrirAjuste());
   $('#ajFunc').addEventListener('change', () => { const f = funcPorId($('#ajFunc').value); if (f) $('#ajHoras').value = minParaHhmm(f.jornada_min); });
